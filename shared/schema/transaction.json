@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BalanceLegacyImportRecord",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "required": ["key", "date", "category", "type", "money", "currency"],
+    "properties": {
+      "key": { "type": "string", "minLength": 1 },
+      "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}$" },
+      "category": { "type": "string", "minLength": 1 },
+      "type": { "type": "string", "enum": ["支出", "收入", "报销", "报销记录"] },
+      "money": { "type": ["number", "string"] },
+      "currency": { "type": "string", "const": "CNY" },
+      "remark": { "type": ["string", "null"] },
+      "hasbx": { "type": ["integer", "null"] },
+      "sourceid": { "type": ["string", "null"] },
+      "asset": {},
+      "username": {},
+      "billflag": {}
+    }
+  }
+}

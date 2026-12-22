@@ -1,0 +1,100 @@
+{
+  "format": "balance.backup",
+  "schemaVersion": 1,
+  "appVersion": "1.0.0",
+  "exportedAt": "2026-12-21T15:00:00Z",
+  "currency": "CNY",
+  "summary": {
+    "transactionCount": 4,
+    "categoryCount": 4,
+    "sceneCount": 2,
+    "totalIncomeCents": 50000,
+    "totalExpenseCents": 5000
+  },
+  "categories": [
+    { "id": "cat_expense_food", "name": "餐饮", "type": "expense", "icon": "food", "sortOrder": 1, "archived": false },
+    { "id": "cat_expense_transport", "name": "交通", "type": "expense", "icon": "transport", "sortOrder": 2, "archived": false },
+    { "id": "cat_expense_other", "name": "其他", "type": "expense", "icon": "other", "sortOrder": 99, "archived": false },
+    { "id": "cat_income_salary", "name": "工资", "type": "income", "icon": "salary", "sortOrder": 1, "archived": false }
+  ],
+  "scenes": [
+    { "id": "scene_campus", "name": "校内", "sortOrder": 1, "archived": false, "createdAt": "2026-09-01T00:00:00Z" },
+    { "id": "scene_trip_archived", "name": "秋游", "sortOrder": 2, "archived": true, "createdAt": "2026-10-01T00:00:00Z" }
+  ],
+  "transactions": [
+    {
+      "id": "tx_cross_01",
+      "dateKey": "2026-11-15",
+      "time": "12:30:00",
+      "type": "expense",
+      "amount": 1500,
+      "categoryId": "cat_expense_food",
+      "sceneId": "scene_campus",
+      "remark": "食堂午餐🍜\n加蛋",
+      "hasReimbursement": false,
+      "sourceId": null,
+      "isUserModified": true,
+      "createdAt": "2026-11-15T04:30:00Z",
+      "updatedAt": "2026-11-15T04:30:00Z"
+    },
+    {
+      "id": "tx_cross_02",
+      "dateKey": "2026-11-16",
+      "time": "08:45:00",
+      "type": "expense",
+      "amount": 3500,
+      "categoryId": "cat_expense_transport",
+      "sceneId": "scene_trip_archived",
+      "remark": "=SUM(A1:A2)",
+      "hasReimbursement": false,
+      "sourceId": null,
+      "isUserModified": true,
+      "createdAt": "2026-11-16T00:45:00Z",
+      "updatedAt": "2026-11-16T00:45:00Z"
+    },
+    {
+      "id": "tx_cross_03",
+      "dateKey": "2026-11-20",
+      "time": "10:00:00",
+      "type": "income",
+      "amount": 50000,
+      "categoryId": "cat_income_salary",
+      "sceneId": null,
+      "remark": "兼职收入",
+      "hasReimbursement": false,
+      "sourceId": null,
+      "isUserModified": true,
+      "createdAt": "2026-11-20T02:00:00Z",
+      "updatedAt": "2026-11-20T02:00:00Z"
+    },
+    {
+      "id": "tx_cross_04",
+      "dateKey": "2026-11-25",
+      "time": "18:00:00",
+      "type": "reimbursement",
+      "amount": 9900,
+      "categoryId": "cat_expense_other",
+      "sceneId": "scene_campus",
+      "remark": "报销垫付",
+      "hasReimbursement": true,
+      "sourceId": null,
+      "isUserModified": false,
+      "createdAt": "2026-11-25T10:00:00Z",
+      "updatedAt": "2026-11-25T10:00:00Z"
+    }
+  ],
+  "preferences": {
+    "themeMode": "manual",
+    "selectedTheme": "moss",
+    "defaultLedgerView": "calendar",
+    "showLunarCalendar": true,
+    "hapticsEnabled": true,
+    "soundEnabled": false,
+    "activeSceneId": "scene_campus",
+    "receiptPaperStyle": "vintage",
+    "receiptPrivacyMode": "expenseOnly",
+    "receiptPrintAnimationEnabled": true,
+    "receiptTearEnabled": true,
+    "receiptExportBackground": "withBackground"
+  }
+}

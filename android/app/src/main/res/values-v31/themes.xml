@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Balance" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F8F7F3</item>
+        <item name="android:statusBarColor">#F8F7F3</item>
+        <item name="android:navigationBarColor">#F8F7F3</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowSplashScreenBackground">#F8F7F3</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_brand_light</item>
+    </style>
+</resources>

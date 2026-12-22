@@ -1,0 +1,32 @@
+# macOS / Xcode
+.DS_Store
+xcuserdata/
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+build/
+.swiftpm/
+
+# Android / Gradle
+.gradle/
+output/
+android/local.properties
+android/.idea/
+android/app/build/
+android/**/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.keystore
+*.jks
+google-services.json
+
+# Personal / Sensitive Data
+*.personal.json
+*real_bills*
+*.p12
+*.mobileprovision
+*.cer
+.env
+.env.*

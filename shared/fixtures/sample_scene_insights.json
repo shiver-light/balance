@@ -1,0 +1,15 @@
+{
+  "scenes": [
+    { "id": "scene_campus", "name": "校内" },
+    { "id": "scene_trip", "name": "旅行" }
+  ],
+  "transactions": [
+    { "id": "sc_01", "date": "2026-09-01 12:00:00", "category": "餐饮", "type": "支出", "amountCents": 1500, "sceneId": "scene_campus" },
+    { "id": "sc_02", "date": "2026-09-01 18:00:00", "category": "交通", "type": "支出", "amountCents": 500, "sceneId": "scene_campus" },
+    { "id": "sc_03", "date": "2026-09-03 12:30:00", "category": "餐饮", "type": "支出", "amountCents": 3000, "sceneId": "scene_campus" },
+    { "id": "sc_04", "date": "2026-10-01 09:00:00", "category": "生活费", "type": "收入", "amountCents": 50000, "sceneId": "scene_campus" },
+    { "id": "tr_01", "date": "2026-12-30 10:00:00", "category": "交通", "type": "支出", "amountCents": 30000, "sceneId": "scene_trip" },
+    { "id": "tr_02", "date": "2026-12-31 15:00:00", "category": "住宿", "type": "支出", "amountCents": 40000, "sceneId": "scene_trip" },
+    { "id": "tr_03", "date": "2027-01-01 12:00:00", "category": "餐饮", "type": "支出", "amountCents": 10000, "sceneId": "scene_trip" }
+  ]
+}

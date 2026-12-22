@@ -1,0 +1,33 @@
+{
+  "totalValid": 9,
+  "byType": {
+    "expense": 6,
+    "income": 1,
+    "reimbursement": 1,
+    "reimbursementRecord": 1
+  },
+  "month_2026_11": {
+    "incomeCents": 241310,
+    "expenseCents": 8417,
+    "balanceCents": 232893,
+    "recordCount": 6
+  },
+  "month_2024_02": {
+    "incomeCents": 0,
+    "expenseCents": 1,
+    "balanceCents": -1,
+    "recordCount": 1
+  },
+  "month_2025_12": {
+    "incomeCents": 0,
+    "expenseCents": 10000,
+    "balanceCents": -10000,
+    "recordCount": 1
+  },
+  "month_2026_01": {
+    "incomeCents": 0,
+    "expenseCents": 2540,
+    "balanceCents": -2540,
+    "recordCount": 1
+  }
+}

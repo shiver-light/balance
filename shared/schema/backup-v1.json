@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Balance Backup v1",
+  "type": "object",
+  "required": [
+    "format",
+    "schemaVersion",
+    "appVersion",
+    "exportedAt",
+    "currency",
+    "categories",
+    "scenes",
+    "transactions"
+  ],
+  "properties": {
+    "format": { "const": "balance.backup" },
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "appVersion": { "type": "string" },
+    "exportedAt": { "type": "string", "format": "date-time" },
+    "currency": { "type": "string", "const": "CNY" },
+    "summary": {
+      "type": "object",
+      "properties": {
+        "transactionCount": { "type": "integer", "minimum": 0 },
+        "categoryCount": { "type": "integer", "minimum": 0 },
+        "sceneCount": { "type": "integer", "minimum": 0 },
+        "totalIncomeCents": { "type": "integer", "minimum": 0 },
+        "totalExpenseCents": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "categories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "type", "icon", "sortOrder", "archived"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "type": { "enum": ["expense", "income", "reimbursement", "reimbursementRecord"] },
+          "icon": { "type": "string" },
+          "sortOrder": { "type": "integer" },
+          "archived": { "type": "boolean" }
+        }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "sortOrder", "archived", "createdAt"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "name": { "type": "string", "minLength": 1 },
+          "sortOrder": { "type": "integer" },
+          "archived": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "transactions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "dateKey", "time", "type", "amount", "categoryId", "hasReimbursement", "isUserModified", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "dateKey": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+          "time": { "type": "string", "pattern": "^\\d{2}:\\d{2}:\\d{2}$" },
+          "type": { "enum": ["expense", "income", "reimbursement", "reimbursementRecord"] },
+          "amount": { "type": "integer", "minimum": 0 },
+          "categoryId": { "type": "string", "minLength": 1 },
+          "sceneId": { "type": ["string", "null"] },
+          "remark": { "type": ["string", "null"] },
+          "hasReimbursement": { "type": "boolean" },
+          "sourceId": { "type": ["string", "null"] },
+          "isUserModified": { "type": "boolean" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      }
+    },
+    "preferences": {
+      "type": ["object", "null"],
+      "properties": {
+        "themeMode": { "type": "string" },
+        "selectedTheme": { "type": "string" },
+        "defaultLedgerView": { "type": "string" },
+        "showLunarCalendar": { "type": "boolean" },
+        "hapticsEnabled": { "type": "boolean" },
+        "soundEnabled": { "type": "boolean" },
+        "activeSceneId": { "type": ["string", "null"] },
+        "receiptPaperStyle": { "type": "string" },
+        "receiptPrivacyMode": { "type": "string" },
+        "receiptPrintAnimationEnabled": { "type": "boolean" },
+        "receiptTearEnabled": { "type": "boolean" },
+        "receiptExportBackground": { "type": "string" }
+      }
+    }
+  }
+}

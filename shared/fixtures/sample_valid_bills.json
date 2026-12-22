@@ -1,0 +1,93 @@
+[
+  {
+    "key": "syn_001",
+    "date": "2026-11-01 08:30:00",
+    "category": "餐饮",
+    "type": "支出",
+    "money": 18.50,
+    "currency": "CNY",
+    "asset": 1001,
+    "remark": "豆浆油条",
+    "hasbx": 0,
+    "username": null,
+    "billflag": null,
+    "sourceid": ""
+  },
+  {
+    "key": "syn_002",
+    "date": "2026-11-01 12:15:00",
+    "category": "美妆",
+    "type": "支出",
+    "money": 45.68,
+    "currency": "CNY",
+    "remark": "散粉",
+    "extra_unknown_field": "ignored"
+  },
+  {
+    "key": "syn_003",
+    "date": "2026-11-05 09:00:00",
+    "category": "工资",
+    "type": "收入",
+    "money": 2413.10,
+    "currency": "CNY",
+    "remark": null
+  },
+  {
+    "key": "syn_004",
+    "date": "2026-11-10 14:20:00",
+    "category": "交通",
+    "type": "支出",
+    "money": 19.99,
+    "currency": "CNY",
+    "remark": ""
+  },
+  {
+    "key": "syn_005",
+    "date": "2026-11-12 18:00:00",
+    "category": "差旅报销",
+    "type": "报销",
+    "money": 320.00,
+    "currency": "CNY",
+    "remark": "高铁票报销",
+    "hasbx": 1,
+    "sourceid": "bx_01"
+  },
+  {
+    "key": "syn_006",
+    "date": "2026-11-15 10:00:00",
+    "category": "差旅报销",
+    "type": "报销记录",
+    "money": 320.00,
+    "currency": "CNY",
+    "remark": "报销到账",
+    "hasbx": 1,
+    "sourceid": "bx_01"
+  },
+  {
+    "key": "syn_007",
+    "date": "2024-02-29 23:59:59",
+    "category": "日用",
+    "type": "支出",
+    "money": 0.01,
+    "currency": "CNY",
+    "remark": "闰年测试"
+  },
+  {
+    "key": "syn_008",
+    "date": "2025-12-31 23:59:59",
+    "category": "餐饮",
+    "type": "支出",
+    "money": 100.00,
+    "currency": "CNY",
+    "remark": "跨年前一秒"
+  },
+  {
+    "key": "syn_009",
+    "date": "2026-01-01 00:00:01",
+    "category": "餐饮",
+    "type": "支出",
+    "money": 25.40,
+    "currency": "CNY",
+    "remark": "跨年后一秒"
+  }
+]

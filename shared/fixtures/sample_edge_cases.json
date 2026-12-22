@@ -1,0 +1,50 @@
+[
+  {
+    "key": "edge_ok",
+    "date": "2026-11-20 10:00:00",
+    "category": "咖啡",
+    "type": "支出",
+    "money": 32.5,
+    "currency": "CNY"
+  },
+  {
+    "key": "edge_ok",
+    "date": "2026-11-20 10:05:00",
+    "category": "咖啡",
+    "type": "支出",
+    "money": 15.0,
+    "currency": "CNY"
+  },
+  {
+    "key": "edge_bad_currency",
+    "date": "2026-11-20 11:00:00",
+    "category": "购物",
+    "type": "支出",
+    "money": 10.0,
+    "currency": "USD"
+  },
+  {
+    "key": "edge_bad_date_non_leap",
+    "date": "2025-02-29 12:00:00",
+    "category": "餐饮",
+    "type": "支出",
+    "money": 20.0,
+    "currency": "CNY"
+  },
+  {
+    "key": "edge_bad_money_negative",
+    "date": "2026-11-20 13:00:00",
+    "category": "餐饮",
+    "type": "支出",
+    "money": -5.0,
+    "currency": "CNY"
+  },
+  {
+    "key": "edge_bad_money_precision",
+    "date": "2026-11-20 14:00:00",
+    "category": "餐饮",
+    "type": "支出",
+    "money": 12.345,
+    "currency": "CNY"
+  }
+]
