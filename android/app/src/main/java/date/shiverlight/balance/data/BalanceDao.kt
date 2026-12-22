@@ -7,13 +7,13 @@ import androidx.room.Query
 
 @Dao
 interface BalanceDao {
-    @Query("SELECT * FROM transactions ORDER BY dateEpochMillis DESC")
+    @Query("SELECT * FROM transactions WHERE isPrivate = 0 ORDER BY dateEpochMillis DESC")
     suspend fun getAllTransactions(): List<TransactionEntity>
 
-    @Query("SELECT id FROM transactions")
+    @Query("SELECT id FROM transactions WHERE isPrivate = 0")
     suspend fun getAllTransactionIds(): List<String>
 
-    @Query("SELECT * FROM transactions WHERE id = :id LIMIT 1")
+    @Query("SELECT * FROM transactions WHERE id = :id AND isPrivate = 0 LIMIT 1")
     suspend fun getTransactionById(id: String): TransactionEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -107,4 +107,19 @@ interface BalanceDao {
 
     @Query("UPDATE scenes SET sortOrder = :sortOrder WHERE id = :id")
     suspend fun updateSceneSortOrder(id: String, sortOrder: Int)
+
+    @Query("SELECT * FROM accounts WHERE isPrivate = 0 ORDER BY sortOrder ASC, createdAtMillis ASC")
+    suspend fun getAllAccounts(): List<AccountEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAccount(entity: AccountEntity)
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertAccountIgnore(entity: AccountEntity)
+
+    @Query("UPDATE accounts SET isDefault = CASE WHEN id = :id THEN 1 ELSE 0 END WHERE isPrivate = 0")
+    suspend fun setDefaultAccount(id: String)
+
+    @Query("UPDATE accounts SET archived = :archived WHERE id = :id")
+    suspend fun setAccountArchived(id: String, archived: Boolean)
 }

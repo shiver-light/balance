@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 import SwiftData
 @testable import Balance
@@ -1590,5 +1591,144 @@ final class BalanceTests: XCTestCase {
             todayDateKey: "2026-12-21"
         )
         XCTAssertEqual(sceneList.reduce(0) { $0 + $1.expenseCents }, monthly.expenseCents)
+    }
+
+    func testMultiAccountTransferPrivateVaultIsolationDualTimeAndV2ToV3Migration() throws {
+        // 1. V2 -> V3 Migration: creates default account, assigns transactions, sets legacy createdAt = nil
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("balance_v2_v3_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let storeURL = tmpDir.appendingPathComponent("v2.store")
+
+        do {
+            let v2Schema = Schema(versionedSchema: BalanceSchemaV2.self)
+            let v2Config = ModelConfiguration(schema: v2Schema, url: storeURL)
+            let v2Container = try ModelContainer(for: v2Schema, configurations: [v2Config])
+            let v2Ctx = v2Container.mainContext
+            v2Ctx.insert(BalanceSchemaV2.TransactionEntity(
+                id: "legacy_v2_1",
+                date: Date(timeIntervalSince1970: 1_760_000_000),
+                dateKey: "2025-10-09",
+                typeRaw: "expense",
+                amount: 4200,
+                categoryId: "cat_expense_food",
+                remark: "旧账单"
+            ))
+            try v2Ctx.save()
+        }
+
+        let v3Container = try ModelContainerFactory.create(inMemory: false, url: storeURL)
+        let repo = TransactionRepository(context: v3Container.mainContext)
+        try repo.seedDefaultCategoriesIfNeeded()
+        try repo.ensureDefaultAccountIfNeeded()
+        let accountsAfterMig = try repo.fetchAllAccounts()
+        XCTAssertTrue(accountsAfterMig.contains(where: { $0.id == AccountRecord.defaultMainId && $0.isDefault }))
+
+        let migratedTxs = try repo.fetchAllTransactions()
+        let legacyTx = try XCTUnwrap(migratedTxs.first(where: { $0.id == "legacy_v2_1" }))
+        XCTAssertEqual(legacyTx.accountId, AccountRecord.defaultMainId)
+        XCTAssertNil(legacyTx.createdAt)
+        XCTAssertEqual(legacyTx.amount, 4200)
+
+        // 2. Multi-account balance & transfer (transfer does not change ordinary income/expense)
+        let ud = UserDefaults(suiteName: "balance_multi_\(UUID().uuidString)")!
+        let vaultURL = tmpDir.appendingPathComponent("vault.enc")
+        let key = SymmetricKey(size: .bits256)
+        let vault = PrivateVaultStore(vaultURL: vaultURL, defaults: ud, keychainService: "test.svc", testSymmetricKey: key)
+        let vm = LedgerViewModel(repository: repo, userDefaults: ud, privateVaultStore: vault)
+
+        let wechat = try vm.createAccount(name: "微信零钱", kind: .wechat, icon: "wechat", initialBalanceCents: 10000, isDefault: true)
+        let bank = try vm.createAccount(name: "招商银行", kind: .bankCard, icon: "bankCard", initialBalanceCents: 50000, isDefault: false)
+
+        let pastTime = Date().addingTimeInterval(-3600)
+        vm.saveTransaction(
+            existingId: nil,
+            type: .expense,
+            amountCents: 2500,
+            categoryId: "cat_expense_food",
+            sceneId: nil,
+            date: pastTime,
+            remark: "午饭",
+            accountId: wechat.id
+        )
+        vm.saveTransaction(
+            existingId: nil,
+            type: .transfer,
+            amountCents: 3000,
+            categoryId: "cat_transfer",
+            sceneId: nil,
+            date: pastTime.addingTimeInterval(-600),
+            remark: "提现",
+            accountId: wechat.id,
+            toAccountId: bank.id
+        )
+
+        XCTAssertEqual(vm.accountSummary(for: wechat).balanceCents, 10000 - 2500 - 3000)
+        XCTAssertEqual(vm.accountSummary(for: bank).balanceCents, 50000 + 3000)
+
+        // Future time rejected
+        let countBeforeFuture = vm.allTransactions.count
+        vm.saveTransaction(
+            existingId: nil,
+            type: .expense,
+            amountCents: 999,
+            categoryId: "cat_expense_food",
+            sceneId: nil,
+            date: Date().addingTimeInterval(3600),
+            remark: "未来",
+            accountId: wechat.id,
+            rejectFutureTime: true
+        )
+        XCTAssertEqual(vm.allTransactions.count, countBeforeFuture)
+
+        // Dual-time: editing does not alter createdAt
+        let savedLunch = try XCTUnwrap(vm.allTransactions.first(where: { $0.remark == "午饭" }))
+        let originalCreatedAt = try XCTUnwrap(savedLunch.createdAt)
+        vm.saveTransaction(
+            existingId: savedLunch.id,
+            type: .expense,
+            amountCents: 2600,
+            categoryId: "cat_expense_food",
+            sceneId: nil,
+            date: savedLunch.occurredAt,
+            remark: "午饭修改",
+            accountId: wechat.id
+        )
+        let editedLunch = try XCTUnwrap(vm.allTransactions.first(where: { $0.id == savedLunch.id }))
+        XCTAssertEqual(editedLunch.createdAt, originalCreatedAt)
+        XCTAssertTrue(editedLunch.isEdited)
+
+        // 3. Private Vault encryption & strict data isolation
+        try vm.setupPrivatePasscode("1234")
+        XCTAssertTrue(vm.isPrivateUnlocked)
+        try vm.savePrivateTransaction(
+            existingId: nil,
+            type: .expense,
+            amountCents: 8888,
+            categoryId: "cat_expense_other",
+            sceneId: nil,
+            date: pastTime,
+            remark: "私密消费",
+            accountId: AccountRecord.defaultPrivateId
+        )
+        XCTAssertEqual(vm.privateTransactions.count, 1)
+        // Normal transactions MUST NOT contain private transaction
+        XCTAssertFalse(vm.allTransactions.contains(where: { $0.remark == "私密消费" || $0.isPrivate }))
+        XCTAssertFalse(vm.allAccounts.contains(where: { $0.isPrivate }))
+
+        // Lock clears memory
+        vm.lockPrivateSpace()
+        XCTAssertFalse(vm.isPrivateUnlocked)
+        XCTAssertTrue(vm.privateTransactions.isEmpty)
+        XCTAssertTrue(vm.privateAccounts.isEmpty)
+
+        // Wrong key cannot decrypt private vault
+        let wrongVault = PrivateVaultStore(vaultURL: vaultURL, defaults: ud, keychainService: "test.svc", testSymmetricKey: SymmetricKey(size: .bits256))
+        XCTAssertThrowsError(try wrongVault.loadVault())
+
+        // Correct passcode unlocks & restores
+        XCTAssertFalse(try vm.unlockPrivateSpace(passcode: "0000"))
+        XCTAssertTrue(try vm.unlockPrivateSpace(passcode: "1234"))
+        XCTAssertEqual(vm.privateTransactions.count, 1)
     }
 }

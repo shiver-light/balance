@@ -12,6 +12,8 @@ struct SettingsAndImportView: View {
     @State private var importError: String?
     @State private var statusMessage: String?
     @State private var showActiveScenePicker = false
+    @State private var showAccounts = false
+    @State private var showPrivateSpace = false
 
     private var appVersionText: String {
         let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
@@ -85,6 +87,28 @@ struct SettingsAndImportView: View {
                         )
                     }
                     .listRowBackground(theme.surface)
+
+                    Button {
+                        showAccounts = true
+                    } label: {
+                        settingsNavRow(
+                            title: "账户管理",
+                            value: "\(viewModel.activeAccounts.count)"
+                        )
+                    }
+                    .listRowBackground(theme.surface)
+
+                    if !viewModel.hidePrivateEntry {
+                        Button {
+                            showPrivateSpace = true
+                        } label: {
+                            settingsNavRow(
+                                title: "私密空间",
+                                value: ""
+                            )
+                        }
+                        .listRowBackground(theme.surface)
+                    }
 
                     NavigationLink {
                         SceneManagementView(viewModel: viewModel)
@@ -342,6 +366,23 @@ struct SettingsAndImportView: View {
                     Button(scene.name) { viewModel.setActiveScene(scene.id) }
                 }
                 Button("取消", role: .cancel) {}
+            }
+            .sheet(isPresented: $showAccounts) {
+                AccountsView(
+                    viewModel: viewModel,
+                    onOpenPrivateSpace: {
+                        showAccounts = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                            showPrivateSpace = true
+                        }
+                    },
+                    onOpenTransfer: {
+                        showAccounts = false
+                    }
+                )
+            }
+            .sheet(isPresented: $showPrivateSpace) {
+                PrivateSpaceView(viewModel: viewModel)
             }
         }
     }

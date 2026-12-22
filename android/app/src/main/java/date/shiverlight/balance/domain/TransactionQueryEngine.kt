@@ -236,6 +236,7 @@ object TransactionQueryEngine {
                 TransactionType.INCOME -> incomeTotal += tx.amount
                 TransactionType.REIMBURSEMENT -> reimbTotal += tx.amount
                 TransactionType.REIMBURSEMENT_RECORD -> reimbRecordTotal += tx.amount
+                TransactionType.TRANSFER -> Unit
             }
         }
 

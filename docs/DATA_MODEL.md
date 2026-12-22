@@ -57,3 +57,9 @@
 ## 5. 完整备份导出协议（已实现，见 `shared/schema/backup-v1.json`）
 - 根对象：`format: "balance.backup"`、`schemaVersion: 1`、`appVersion`、`exportedAt`、`currency: "CNY"`、`summary`、`categories`、`scenes`、`transactions`（`amount` 为整数分，`dateKey` + `time` 保留本地自然日语义）、`preferences`。
 - 详见 [BACKUP_SPEC.md](file:///Users/raymond/src/balance/docs/BACKUP_SPEC.md) 与 [backup-v1.json](file:///Users/raymond/src/balance/shared/fixtures/backup-v1.json)。
+
+
+## V3 扩展：多账户、私密账户与账单双时间体系
+- **Account**：`id`、`name`、`kind`（`wechat` / `alipay` / `bankCard` / `cash` / `custom`）、`icon`、`initialBalanceCents`、`isPrivate`、`isDefault`、`sortOrder`、`archived`、`createdAt`。余额 = `initialBalanceCents + income - expense + transferIn - transferOut`；转账（`transfer`）不计入普通收支。
+- **双时间体系**：`occurredAt`（原 `date`）+ `occurredTimeZoneId`（保存发生时 IANA 时区 ID，确保跨时区不跨日）；`createdAt` 可为空（V2 迁移历史记录保持空值，详情展示「未知」，编辑不覆盖）；`updatedAt`（仅编辑过时在详情展示）。
+- **私密空间隔离**：私密账户与私密流水独立加密存储于 `private_vault.enc`（iOS `CryptoKit.AES.GCM` + Keychain；Android `AndroidKeyStore` `AES/GCM/NoPadding`），普通库查询、导出、统计与搜索物理隔离，锁定时内存即时清空。

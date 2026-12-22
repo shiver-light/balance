@@ -85,6 +85,8 @@ fun SettingsAndImportSheet(
     onSetActiveScene: (String?) -> Unit,
     onOpenCategoryManagement: () -> Unit,
     onOpenSceneManagement: () -> Unit,
+    onOpenAccounts: () -> Unit = {},
+    onOpenPrivateSpace: () -> Unit = {},
     onOpenDataManagement: () -> Unit,
     onParseBytes: suspend (ByteArray) -> ImportPreviewResult,
     onCommitImport: suspend (ImportPreviewResult) -> Int,
@@ -188,6 +190,26 @@ fun SettingsAndImportSheet(
                         onOpenCategoryManagement()
                     }
                 )
+                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
+                SettingsNavRow(
+                    title = "账户管理",
+                    value = "${state.activeAccounts.size}",
+                    onClick = {
+                        onDismiss()
+                        onOpenAccounts()
+                    }
+                )
+                if (!state.hidePrivateEntry) {
+                    HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
+                    SettingsNavRow(
+                        title = "私密空间",
+                        value = "",
+                        onClick = {
+                            onDismiss()
+                            onOpenPrivateSpace()
+                        }
+                    )
+                }
                 HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
                 SettingsNavRow(
                     title = "场景管理",

@@ -12,6 +12,7 @@ struct RootTabView: View {
     @State private var selectedTab: RootTab = .ledger
     @State private var showEditor = false
     @State private var editingTransaction: TransactionRecord?
+    @State private var detailTransaction: TransactionRecord?
     @State private var showSearch = false
     @State private var showSettings = false
     @State private var showSceneManagement = false
@@ -29,8 +30,7 @@ struct RootTabView: View {
                     LedgerHomeView(
                         viewModel: viewModel,
                         onEditTransaction: { tx in
-                            editingTransaction = tx
-                            showEditor = true
+                            detailTransaction = tx
                         },
                         onLongPressDay: { day in
                             viewModel.selectDay(day)
@@ -51,8 +51,7 @@ struct RootTabView: View {
                     InsightsView(
                         viewModel: viewModel,
                         onEditTransaction: { tx in
-                            editingTransaction = tx
-                            showEditor = true
+                            detailTransaction = tx
                         },
                         onJumpToLedgerDate: { dateKey in
                             if let ym = DateHelper.yearMonth(from: dateKey) {
@@ -84,6 +83,8 @@ struct RootTabView: View {
                 initialSceneIsAutoApplied: initial.isAutoApplied,
                 todayDateKey: viewModel.todayDateKey,
                 hapticsEnabled: viewModel.hapticsEnabled,
+                accounts: viewModel.allAccounts,
+                initialAccountId: viewModel.defaultAccount?.id ?? AccountRecord.defaultMainId,
                 onCreateScene: { name in
                     try viewModel.createScene(name: name)
                 },
@@ -95,7 +96,7 @@ struct RootTabView: View {
                     categoryMgmtInitialEdit = cat
                     showCategoryManagement = true
                 },
-                onSave: { type, amountCents, categoryId, sceneId, date, remark in
+                onSave: { type, amountCents, categoryId, sceneId, date, remark, accountId, toAccountId in
                     viewModel.saveTransaction(
                         existingId: editingTransaction?.id,
                         type: type,
@@ -103,7 +104,9 @@ struct RootTabView: View {
                         categoryId: categoryId,
                         sceneId: sceneId,
                         date: date,
-                        remark: remark
+                        remark: remark,
+                        accountId: accountId,
+                        toAccountId: toAccountId
                     )
                 },
                 onDelete: editingTransaction == nil ? nil : { id in
@@ -113,6 +116,22 @@ struct RootTabView: View {
         }
         .sheet(isPresented: $showSettings) {
             SettingsAndImportView(viewModel: viewModel)
+        }
+        .sheet(item: $detailTransaction) { tx in
+            TransactionDetailSheet(
+                transaction: tx,
+                categoryName: tx.type == .transfer ? "转账" : viewModel.categoryName(for: tx.categoryId),
+                accountName: viewModel.accountName(for: tx.accountId, isPrivate: tx.isPrivate),
+                toAccountName: tx.toAccountId.map { viewModel.accountName(for: $0, isPrivate: tx.isPrivate) },
+                sceneName: viewModel.sceneName(for: tx.sceneId),
+                onEdit: {
+                    editingTransaction = tx
+                    showEditor = true
+                },
+                onDelete: {
+                    viewModel.deleteTransaction(id: tx.id)
+                }
+            )
         }
         .fullScreenCover(isPresented: $showSearch) {
             SearchView(viewModel: viewModel) { tx in

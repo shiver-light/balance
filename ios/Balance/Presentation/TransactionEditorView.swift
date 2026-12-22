@@ -12,10 +12,12 @@ struct TransactionEditorView: View {
     let initialSceneIsAutoApplied: Bool
     let todayDateKey: String
     var hapticsEnabled: Bool = true
+    var accounts: [AccountRecord] = []
+    var initialAccountId: String = AccountRecord.defaultMainId
     let onCreateScene: (String) throws -> LedgerScene
     let onOpenSceneManagement: () -> Void
     let onOpenCategoryManagement: (TransactionType, CategoryRecord?) -> Void
-    let onSave: (TransactionType, Int64, String, String?, Date, String?) -> Void
+    let onSave: (TransactionType, Int64, String, String?, Date, String?, String, String?) -> Void
     let onDelete: ((String) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
@@ -28,10 +30,13 @@ struct TransactionEditorView: View {
     @State private var isAutoAppliedScene: Bool
     @State private var selectedDate: Date
     @State private var remark: String
+    @State private var selectedAccountId: String
+    @State private var selectedToAccountId: String
 
     @State private var isEditingRemark = false
     @FocusState private var isRemarkFocused: Bool
     @State private var showDatePicker = false
+    @State private var showAccountPicker = false
     @State private var showDeleteConfirm = false
     @State private var showDiscardConfirm = false
     @State private var showQuickCreateScene = false
@@ -51,10 +56,12 @@ struct TransactionEditorView: View {
         initialSceneIsAutoApplied: Bool,
         todayDateKey: String,
         hapticsEnabled: Bool = true,
+        accounts: [AccountRecord] = [],
+        initialAccountId: String = AccountRecord.defaultMainId,
         onCreateScene: @escaping (String) throws -> LedgerScene,
         onOpenSceneManagement: @escaping () -> Void,
         onOpenCategoryManagement: @escaping (TransactionType, CategoryRecord?) -> Void,
-        onSave: @escaping (TransactionType, Int64, String, String?, Date, String?) -> Void,
+        onSave: @escaping (TransactionType, Int64, String, String?, Date, String?, String, String?) -> Void,
         onDelete: ((String) -> Void)?
     ) {
         self.existingTransaction = existingTransaction
@@ -66,6 +73,8 @@ struct TransactionEditorView: View {
         self.initialSceneIsAutoApplied = initialSceneIsAutoApplied
         self.todayDateKey = todayDateKey
         self.hapticsEnabled = hapticsEnabled
+        self.accounts = accounts
+        self.initialAccountId = initialAccountId
         self.onCreateScene = onCreateScene
         self.onOpenSceneManagement = onOpenSceneManagement
         self.onOpenCategoryManagement = onOpenCategoryManagement
@@ -78,12 +87,23 @@ struct TransactionEditorView: View {
         _selectedCategoryId = State(initialValue: existingTransaction?.categoryId)
         _selectedSceneId = State(initialValue: initialSceneId)
         _isAutoAppliedScene = State(initialValue: initialSceneIsAutoApplied)
-        _selectedDate = State(initialValue: existingTransaction?.date ?? DateHelper.date(fromDateKey: initialDateKey))
+        let defaultOccurred: Date = {
+            if let existing = existingTransaction { return existing.date }
+            if initialDateKey == todayDateKey { return Date() }
+            return DateHelper.date(fromDateKey: initialDateKey)
+        }()
+        _selectedDate = State(initialValue: defaultOccurred)
         _remark = State(initialValue: existingTransaction?.remark ?? "")
+        let activeAccs = accounts.filter { !$0.archived }
+        let startAcc = existingTransaction?.accountId ?? (activeAccs.contains(where: { $0.id == initialAccountId }) ? initialAccountId : (activeAccs.first?.id ?? AccountRecord.defaultMainId))
+        let startTo = existingTransaction?.toAccountId ?? (activeAccs.first(where: { $0.id != startAcc })?.id ?? "")
+        _selectedAccountId = State(initialValue: startAcc)
+        _selectedToAccountId = State(initialValue: startTo)
     }
 
     private var isEditMode: Bool { existingTransaction != nil }
     private var isOrdinaryType: Bool { selectedType == .expense || selectedType == .income }
+    private var activeAccountsList: [AccountRecord] { accounts.filter { !$0.archived } }
 
     private var displayedCategories: [CategoryRecord] {
         var list = categories
@@ -143,9 +163,14 @@ struct TransactionEditorView: View {
                 VStack(spacing: DesignTokens.Spacing.md) {
                     typeSwitchBar
                     amountDisplaySection
-                    categoryPagedGrid
+                    if selectedType == .transfer {
+                        transferAccountSection
+                    } else {
+                        categoryPagedGrid
+                    }
                     sceneSelectorSection
                     remarkAndDateRow
+                    timeAndAccountBar
 
                     if let errorMessage {
                         Text(errorMessage)
@@ -189,6 +214,43 @@ struct TransactionEditorView: View {
         }
         .background(theme.background.ignoresSafeArea())
         .interactiveDismissDisabled(hasUnsavedChanges)
+        .sheet(isPresented: $showAccountPicker) {
+            NavigationStack {
+                List {
+                    ForEach(activeAccountsList) { acc in
+                        Button {
+                            selectedAccountId = acc.id
+                            if selectedToAccountId == acc.id {
+                                selectedToAccountId = activeAccountsList.first(where: { $0.id != acc.id })?.id ?? ""
+                            }
+                            showAccountPicker = false
+                        } label: {
+                            HStack {
+                                CategoryIconView(iconKey: acc.icon, size: 16, color: theme.primaryText)
+                                Text(acc.name)
+                                    .foregroundStyle(theme.primaryText)
+                                Spacer()
+                                if acc.id == selectedAccountId {
+                                    Image(systemName: "checkmark")
+                                        .foregroundStyle(theme.accent)
+                                }
+                            }
+                        }
+                        .listRowBackground(theme.surface)
+                    }
+                }
+                .scrollContentBackground(.hidden)
+                .background(theme.background)
+                .navigationTitle("选择账户")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { showAccountPicker = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium])
+        }
         .sheet(isPresented: $showDatePicker) {
             DatePickerSheet(
                 selectedDate: $selectedDate,
@@ -270,9 +332,12 @@ struct TransactionEditorView: View {
 
     @ViewBuilder
     private var typeSwitchBar: some View {
-        if isOrdinaryType {
+        if isOrdinaryType || selectedType == .transfer {
+            let types: [TransactionType] = activeAccountsList.count >= 2
+                ? [.expense, .income, .transfer]
+                : [.expense, .income]
             HStack(spacing: 0) {
-                ForEach([TransactionType.expense, TransactionType.income], id: \.self) { type in
+                ForEach(types, id: \.self) { type in
                     let active = selectedType == type
                     Button {
                         selectedType = type
@@ -551,6 +616,87 @@ struct TransactionEditorView: View {
         .padding(.vertical, 4)
     }
 
+    private var transferAccountSection: some View {
+        VStack(spacing: DesignTokens.Spacing.sm) {
+            HStack {
+                Text("转出账户")
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(theme.secondaryText)
+                Spacer()
+                Picker("转出账户", selection: $selectedAccountId) {
+                    ForEach(activeAccountsList) { acc in
+                        Text(acc.name).tag(acc.id)
+                    }
+                }
+                .tint(theme.primaryText)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.vertical, DesignTokens.Spacing.sm)
+            .background(theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
+
+            HStack {
+                Text("转入账户")
+                    .font(DesignTokens.Typography.caption)
+                    .foregroundStyle(theme.secondaryText)
+                Spacer()
+                Picker("转入账户", selection: $selectedToAccountId) {
+                    ForEach(activeAccountsList.filter { $0.id != selectedAccountId }) { acc in
+                        Text(acc.name).tag(acc.id)
+                    }
+                }
+                .tint(theme.primaryText)
+            }
+            .padding(.horizontal, DesignTokens.Spacing.md)
+            .padding(.vertical, DesignTokens.Spacing.sm)
+            .background(theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
+        }
+    }
+
+    private var timeAndAccountBar: some View {
+        let accName = accounts.first(where: { $0.id == selectedAccountId })?.name ?? "日常账户"
+        let timeBadge = DateHelper.formatEditorTimeBadge(
+            date: selectedDate,
+            dateKey: DateHelper.dateKey(from: selectedDate),
+            todayKey: todayDateKey
+        )
+        return HStack(spacing: DesignTokens.Spacing.md) {
+            Button {
+                isRemarkFocused = false
+                isEditingRemark = false
+                showDatePicker = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.secondaryText)
+                    Text(timeBadge)
+                        .font(DesignTokens.Typography.captionAmount)
+                        .foregroundStyle(theme.primaryText)
+                }
+            }
+
+            Button {
+                isRemarkFocused = false
+                isEditingRemark = false
+                showAccountPicker = true
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "creditcard")
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.secondaryText)
+                    Text(accName)
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(theme.primaryText)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+        }
+        .padding(.vertical, 2)
+    }
+
     private var customNumericKeypad: some View {
         let rows: [[KeypadButtonKind]] = [
             [.digit("1"), .digit("2"), .digit("3"), .backspace],
@@ -662,9 +808,17 @@ struct TransactionEditorView: View {
         guard !isSubmitting else { return }
         switch expressionEngine.evaluate() {
         case .valid(let cents):
+            if DateHelper.isFutureMinute(selectedDate) {
+                errorMessage = "不可选择未来时间"
+                return
+            }
+            if selectedType == .transfer && (selectedToAccountId.isEmpty || selectedToAccountId == selectedAccountId) {
+                errorMessage = "请选择不同的转入账户"
+                return
+            }
             isSubmitting = true
             let catId = selectedCategoryId ?? DefaultCategories.fallbackCategoryId(for: selectedType)
-            onSave(selectedType, cents, catId, selectedSceneId, selectedDate, remark)
+            onSave(selectedType, cents, catId, selectedSceneId, selectedDate, remark, selectedAccountId, selectedType == .transfer ? selectedToAccountId : nil)
             if continuous && !isEditMode {
                 if hapticsEnabled {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -731,18 +885,58 @@ private struct DatePickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            DatePicker("选择日期与时间", selection: $selectedDate, displayedComponents: [.date, .hourAndMinute])
-                .datePickerStyle(.graphical)
-                .tint(theme.accent)
-                .padding()
-                .navigationTitle("选择日期")
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("确定") { onDone(selectedDate) }
-                            .foregroundStyle(theme.accent)
+            VStack(spacing: DesignTokens.Spacing.md) {
+                HStack(spacing: DesignTokens.Spacing.sm) {
+                    quickTimeChip("现在") {
+                        selectedDate = Date()
+                    }
+                    quickTimeChip("今天") {
+                        selectedDate = keepTimeOnDayOffset(0)
+                    }
+                    quickTimeChip("昨天") {
+                        selectedDate = keepTimeOnDayOffset(-1)
+                    }
+                    quickTimeChip("前天") {
+                        selectedDate = keepTimeOnDayOffset(-2)
                     }
                 }
+                .padding(.horizontal)
+
+                DatePicker("选择日期与时间", selection: $selectedDate, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                    .datePickerStyle(.graphical)
+                    .tint(theme.accent)
+                    .padding(.horizontal)
+            }
+            .navigationTitle("选择时间")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("确定") { onDone(min(selectedDate, Date())) }
+                        .foregroundStyle(theme.accent)
+                }
+            }
         }
+    }
+
+    private func quickTimeChip(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(label, action: action)
+            .font(DesignTokens.Typography.caption)
+            .foregroundStyle(theme.primaryText)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(theme.surface)
+            .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
+    }
+
+    private func keepTimeOnDayOffset(_ offset: Int) -> Date {
+        let cal = Calendar(identifier: .gregorian)
+        let now = Date()
+        let timeComps = cal.dateComponents([.hour, .minute], from: selectedDate)
+        let baseDay = cal.date(byAdding: .day, value: offset, to: now) ?? now
+        var dayComps = cal.dateComponents([.year, .month, .day], from: baseDay)
+        dayComps.hour = timeComps.hour
+        dayComps.minute = timeComps.minute
+        let result = cal.date(from: dayComps) ?? now
+        return min(result, now)
     }
 }

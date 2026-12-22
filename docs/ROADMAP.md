@@ -91,3 +91,8 @@
 - [x] 建立 `shared/assets/brand/` 临时矢量品牌母版及可重复生成脚本 `generate_brand_assets.swift`
 - [x] 配置双端 Release（`#234735`/`#F8F7F0`，「余白」）与 Debug（`#171816`/`#D6BB87`，「余白 Dev」）图标，保留既有应用标识与签名配置
 - [x] 配置 iOS `UILaunchScreen`（浅/深色 `LaunchBackground` + `LaunchMark`）与 Android `values-v31` 原生 SplashScreen，优化双端「关于余白」页面并输出 `docs/BRAND.md`
+
+## Phase 8：多账户、私密账户与账单双时间体系（已完成）
+- [x] 新增 `AccountRecord` / `AccountEntity` 与账户间转账（`transfer`，不计入收支），实现 V2→V3 幂等事务迁移
+- [x] 实现加密独立「私密空间」（iOS CryptoKit AES-GCM + Keychain / Android Keystore AES-GCM），支持密码/生物识别、隐藏入口长按唤醒与后台隐私遮罩
+- [x] 实现账单双时间体系（`occurredAt` + 时区、`createdAt?` 未知保留、`updatedAt` 仅编辑后展示、禁止未来时间、双时间排序）与双端单元测试

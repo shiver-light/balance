@@ -1,6 +1,8 @@
 package date.shiverlight.balance.data
 
 import androidx.room.withTransaction
+import date.shiverlight.balance.domain.AccountKind
+import date.shiverlight.balance.domain.AccountRecord
 import date.shiverlight.balance.domain.CategoryRecord
 import date.shiverlight.balance.domain.LedgerScene
 import date.shiverlight.balance.domain.ParsedImportItem
@@ -45,6 +47,90 @@ class TransactionRepository(private val database: BalanceDatabase) {
         dao.insertCategoriesIgnore(entities)
     }
 
+    suspend fun ensureDefaultAccountIfNeeded() {
+        val existing = dao.getAllAccounts()
+        if (existing.isEmpty()) {
+            dao.insertAccountIgnore(
+                AccountEntity(
+                    id = AccountRecord.DEFAULT_MAIN_ID,
+                    name = "日常账户",
+                    kindRaw = AccountKind.CASH.rawValue,
+                    icon = AccountKind.CASH.defaultIcon,
+                    initialBalanceCents = 0L,
+                    isPrivate = false,
+                    isDefault = true,
+                    sortOrder = 0,
+                    archived = false,
+                    createdAtMillis = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+
+    suspend fun fetchAllAccounts(): List<AccountRecord> =
+        dao.getAllAccounts().map { it.toRecord() }
+
+    suspend fun createAccount(nameRaw: String, kind: AccountKind, icon: String, initialBalanceCents: Long, isDefault: Boolean): AccountRecord {
+        val trimmed = nameRaw.trim()
+        require(trimmed.isNotEmpty()) { "账户名称不能为空" }
+        val existing = fetchAllAccounts()
+        val nextOrder = (existing.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val makeDefault = isDefault || existing.isEmpty()
+        val entity = AccountEntity(
+            id = "acc_${UUID.randomUUID().toString().take(8)}",
+            name = trimmed,
+            kindRaw = kind.rawValue,
+            icon = icon.ifEmpty { kind.defaultIcon },
+            initialBalanceCents = initialBalanceCents,
+            isPrivate = false,
+            isDefault = makeDefault,
+            sortOrder = nextOrder,
+            archived = false,
+            createdAtMillis = System.currentTimeMillis()
+        )
+        database.withTransaction {
+            dao.upsertAccount(entity)
+            if (makeDefault) {
+                dao.setDefaultAccount(entity.id)
+            }
+        }
+        return entity.toRecord()
+    }
+
+    suspend fun updateAccount(id: String, nameRaw: String, kind: AccountKind, icon: String, initialBalanceCents: Long, isDefault: Boolean) {
+        val trimmed = nameRaw.trim()
+        require(trimmed.isNotEmpty()) { "账户名称不能为空" }
+        val all = dao.getAllAccounts()
+        val target = all.firstOrNull { it.id == id } ?: return
+        database.withTransaction {
+            dao.upsertAccount(
+                target.copy(
+                    name = trimmed,
+                    kindRaw = kind.rawValue,
+                    icon = icon.ifEmpty { kind.defaultIcon },
+                    initialBalanceCents = initialBalanceCents,
+                    isDefault = if (isDefault) true else target.isDefault
+                )
+            )
+            if (isDefault) dao.setDefaultAccount(id)
+        }
+    }
+
+    suspend fun setAccountArchived(id: String, archived: Boolean) {
+        val all = dao.getAllAccounts()
+        val target = all.firstOrNull { it.id == id } ?: return
+        val activeCount = all.count { !it.archived }
+        require(!(archived && activeCount <= 1)) { "至少保留一个可用账户" }
+        database.withTransaction {
+            dao.setAccountArchived(id, archived)
+            if (archived && target.isDefault) {
+                all.firstOrNull { it.id != id && !it.archived }?.let { next ->
+                    dao.setDefaultAccount(next.id)
+                }
+            }
+        }
+    }
+
     suspend fun fetchAllTransactions(): List<TransactionRecord> =
         dao.getAllTransactions().map { it.toRecord() }
 
@@ -58,20 +144,25 @@ class TransactionRepository(private val database: BalanceDatabase) {
         dao.getAllTransactionIds().toSet()
 
     suspend fun saveTransaction(record: TransactionRecord) {
+        val existing = dao.getTransactionById(record.id)
         dao.upsertTransaction(
             TransactionEntity(
                 id = record.id,
                 dateEpochMillis = record.dateEpochMillis,
                 dateKey = record.dateKey,
+                occurredTimeZoneId = record.occurredTimeZoneId,
                 typeRaw = record.type.rawValue,
                 amount = record.amount,
                 categoryId = record.categoryId,
+                accountId = record.accountId,
+                toAccountId = record.toAccountId,
                 sceneId = record.sceneId,
                 remark = record.remark,
                 hasReimbursement = record.hasReimbursement,
                 sourceId = record.sourceId,
                 isUserModified = record.isUserModified,
-                createdAtMillis = record.createdAtMillis,
+                isPrivate = false,
+                createdAtMillis = existing?.createdAtMillis ?: record.createdAtMillis,
                 updatedAtMillis = record.updatedAtMillis
             )
         )

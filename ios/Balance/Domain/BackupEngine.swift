@@ -346,7 +346,7 @@ enum BackupEngine {
                 hasReimbursement: $0.hasReimbursement,
                 sourceId: $0.sourceId,
                 isUserModified: $0.isUserModified,
-                createdAt: isoString(from: $0.createdAt),
+                createdAt: isoString(from: $0.createdAt ?? $0.date),
                 updatedAt: isoString(from: $0.updatedAt)
             )
         }
@@ -411,7 +411,7 @@ enum BackupEngine {
                 hasReimbursement: tx.hasReimbursement,
                 sourceId: tx.sourceId,
                 isUserModified: tx.isUserModified,
-                createdAt: isoString(from: tx.createdAt),
+                createdAt: isoString(from: tx.createdAt ?? tx.date),
                 updatedAt: isoString(from: tx.updatedAt)
             )
         }

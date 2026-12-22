@@ -277,6 +277,7 @@ fun DailyReceiptCard(
     transactions: List<TransactionRecord>,
     categoriesById: Map<String, CategoryRecord>,
     scenesById: Map<String, LedgerScene> = emptyMap(),
+    accountsById: Map<String, date.shiverlight.balance.domain.AccountRecord> = emptyMap(),
     showSerratedEdge: Boolean = true,
     isMultiSelect: Boolean = false,
     selectedIds: Set<String> = emptySet(),
@@ -356,11 +357,14 @@ fun DailyReceiptCard(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
+                            val accName = accountsById[tx.accountId]?.name
                             TransactionRow(
                                 transaction = tx,
-                                categoryName = cat?.name ?: "其他",
-                                categoryIcon = cat?.icon ?: "other",
+                                categoryName = if (tx.type == TransactionType.TRANSFER) "转账" else (cat?.name ?: "其他"),
+                                categoryIcon = if (tx.type == TransactionType.TRANSFER) "transfer" else (cat?.icon ?: "other"),
                                 sceneName = scene?.name,
+                                timeText = DateHelper.formatTime(tx.dateEpochMillis, tx.occurredTimeZoneId),
+                                accountName = accName,
                                 onClick = { onTapTransaction(tx) },
                                 onLongClick = { onLongPressTransaction?.invoke(tx) }
                             )
@@ -442,6 +446,8 @@ fun TransactionRow(
     categoryName: String,
     categoryIcon: String,
     sceneName: String?,
+    timeText: String? = null,
+    accountName: String? = null,
     onClick: () -> Unit = {},
     onLongClick: (() -> Unit)? = null
 ) {
@@ -471,12 +477,12 @@ fun TransactionRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val subtitleText = when {
-                hasRemark && hasScene -> "$categoryName · $sceneName"
-                hasRemark -> categoryName
-                hasScene -> sceneName!!
-                else -> null
-            }
+            val subtitleText = listOfNotNull(
+                if (hasRemark) categoryName else null,
+                if (hasScene) sceneName else null,
+                timeText?.takeIf { it.isNotEmpty() },
+                accountName?.takeIf { it.isNotEmpty() }
+            ).takeIf { it.isNotEmpty() }?.joinToString(" · ")
             if (subtitleText != null || !transaction.type.isOrdinaryStatIncluded) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -509,7 +515,7 @@ fun TransactionRow(
         val (amountText, amountColor) = when (transaction.type) {
             TransactionType.INCOME -> "+${AmountParser.formatCompact(transaction.amount)}" to DesignTokens.Colors.income
             TransactionType.EXPENSE -> "-${AmountParser.formatCompact(transaction.amount)}" to DesignTokens.Colors.expense
-            TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD ->
+            TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD, TransactionType.TRANSFER ->
                 AmountParser.formatCompact(transaction.amount) to DesignTokens.Colors.secondaryText
         }
         Text(

@@ -68,11 +68,99 @@ final class TransactionRepository {
         }
     }
 
+    func ensureDefaultAccountIfNeeded() throws {
+        let existing = try context.fetch(FetchDescriptor<AccountEntity>()).filter { !$0.isPrivate }
+        if existing.isEmpty {
+            context.insert(AccountEntity(
+                id: AccountRecord.defaultMainId,
+                name: "日常账户",
+                kindRaw: AccountKind.cash.rawValue,
+                icon: AccountKind.cash.defaultIcon,
+                initialBalanceCents: 0,
+                isPrivate: false,
+                isDefault: true,
+                sortOrder: 0,
+                archived: false,
+                createdAt: Date()
+            ))
+            try context.save()
+        }
+    }
+
+    func fetchAllAccounts() throws -> [AccountRecord] {
+        let descriptor = FetchDescriptor<AccountEntity>(
+            sortBy: [
+                SortDescriptor(\.sortOrder, order: .forward),
+                SortDescriptor(\.createdAt, order: .forward)
+            ]
+        )
+        return try context.fetch(descriptor).filter { !$0.isPrivate }.map(\.toRecord)
+    }
+
+    func createAccount(name rawName: String, kind: AccountKind, icon: String, initialBalanceCents: Int64, isDefault: Bool) throws -> AccountRecord {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw NSError(domain: "Account", code: 1, userInfo: [NSLocalizedDescriptionKey: "账户名称不能为空"]) }
+        let existing = try fetchAllAccounts()
+        let nextOrder = (existing.map(\.sortOrder).max() ?? -1) + 1
+        let entity = AccountEntity(
+            id: "acc_\(UUID().uuidString.prefix(8))",
+            name: trimmed,
+            kindRaw: kind.rawValue,
+            icon: icon.isEmpty ? kind.defaultIcon : icon,
+            initialBalanceCents: initialBalanceCents,
+            isPrivate: false,
+            isDefault: isDefault || existing.isEmpty,
+            sortOrder: nextOrder,
+            archived: false,
+            createdAt: Date()
+        )
+        if entity.isDefault {
+            for item in try context.fetch(FetchDescriptor<AccountEntity>()) where !item.isPrivate {
+                item.isDefault = false
+            }
+        }
+        context.insert(entity)
+        try context.save()
+        return entity.toRecord
+    }
+
+    func updateAccount(id: String, name rawName: String, kind: AccountKind, icon: String, initialBalanceCents: Int64, isDefault: Bool) throws {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw NSError(domain: "Account", code: 1, userInfo: [NSLocalizedDescriptionKey: "账户名称不能为空"]) }
+        let all = try context.fetch(FetchDescriptor<AccountEntity>()).filter { !$0.isPrivate }
+        guard let target = all.first(where: { $0.id == id }) else { return }
+        if isDefault {
+            for item in all { item.isDefault = (item.id == id) }
+        }
+        target.name = trimmed
+        target.kindRaw = kind.rawValue
+        target.icon = icon.isEmpty ? kind.defaultIcon : icon
+        target.initialBalanceCents = initialBalanceCents
+        try context.save()
+    }
+
+    func setAccountArchived(id: String, archived: Bool) throws {
+        let all = try context.fetch(FetchDescriptor<AccountEntity>()).filter { !$0.isPrivate }
+        guard let target = all.first(where: { $0.id == id }) else { return }
+        let activeCount = all.filter { !$0.archived }.count
+        if archived && activeCount <= 1 {
+            throw NSError(domain: "Account", code: 2, userInfo: [NSLocalizedDescriptionKey: "至少保留一个可用账户"])
+        }
+        target.archived = archived
+        if archived && target.isDefault {
+            target.isDefault = false
+            if let next = all.first(where: { $0.id != id && !$0.archived }) {
+                next.isDefault = true
+            }
+        }
+        try context.save()
+    }
+
     func fetchAllTransactions() throws -> [TransactionRecord] {
         let descriptor = FetchDescriptor<TransactionEntity>(
             sortBy: [SortDescriptor(\.date, order: .reverse)]
         )
-        return try context.fetch(descriptor).map(\.toRecord)
+        return try context.fetch(descriptor).filter { !$0.isPrivate }.map(\.toRecord)
     }
 
     func fetchAllCategories() throws -> [CategoryRecord] {
@@ -105,28 +193,37 @@ final class TransactionRepository {
         if let existing = try context.fetch(descriptor).first {
             existing.date = record.date
             existing.dateKey = record.dateKey
+            existing.occurredTimeZoneId = record.occurredTimeZoneId
             existing.typeRaw = record.type.rawValue
             existing.amount = record.amount
             existing.categoryId = record.categoryId
+            existing.accountId = record.accountId
+            existing.toAccountId = record.toAccountId
             existing.sceneId = record.sceneId
             existing.remark = record.remark
             existing.hasReimbursement = record.hasReimbursement
             existing.sourceId = record.sourceId
             existing.isUserModified = markUserModified ? true : existing.isUserModified
+            existing.isPrivate = false
+            // Never overwrite createdAt when editing
             existing.updatedAt = Date()
         } else {
             let entity = TransactionEntity(
                 id: record.id,
                 date: record.date,
                 dateKey: record.dateKey,
+                occurredTimeZoneId: record.occurredTimeZoneId,
                 typeRaw: record.type.rawValue,
                 amount: record.amount,
                 categoryId: record.categoryId,
+                accountId: record.accountId,
+                toAccountId: record.toAccountId,
                 sceneId: record.sceneId,
                 remark: record.remark,
                 hasReimbursement: record.hasReimbursement,
                 sourceId: record.sourceId,
                 isUserModified: markUserModified,
+                isPrivate: false,
                 createdAt: record.createdAt,
                 updatedAt: record.updatedAt
             )

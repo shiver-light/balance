@@ -58,17 +58,21 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import date.shiverlight.balance.designsystem.AppThemePalette
 import date.shiverlight.balance.designsystem.DesignTokens
 import date.shiverlight.balance.designsystem.ProvideBalanceTheme
+import date.shiverlight.balance.domain.AccountRecord
 import date.shiverlight.balance.domain.CategoryRecord
 import date.shiverlight.balance.domain.TransactionRecord
 import date.shiverlight.balance.domain.TransactionType
+import date.shiverlight.balance.presentation.AccountsDialog
 import date.shiverlight.balance.presentation.CategoryManagementSheet
 import date.shiverlight.balance.presentation.DataManagementDialog
 import date.shiverlight.balance.presentation.InsightsScreen
 import date.shiverlight.balance.presentation.LedgerHomeScreen
 import date.shiverlight.balance.presentation.LedgerViewModel
+import date.shiverlight.balance.presentation.PrivateSpaceDialog
 import date.shiverlight.balance.presentation.SceneManagementSheet
 import date.shiverlight.balance.presentation.SearchDialog
 import date.shiverlight.balance.presentation.SettingsAndImportSheet
+import date.shiverlight.balance.presentation.TransactionDetailDialog
 import date.shiverlight.balance.presentation.TransactionEditorSheet
 
 private enum class RootTab {
@@ -136,7 +140,10 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
     var currentTab by remember { mutableStateOf(RootTab.LEDGER) }
     var showEditor by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
+    var detailTransaction by remember { mutableStateOf<TransactionRecord?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAccounts by remember { mutableStateOf(false) }
+    var showPrivateSpace by remember { mutableStateOf(false) }
     var showSearch by remember { mutableStateOf(false) }
     var showDataManagement by remember { mutableStateOf(false) }
     var showSceneManagement by remember { mutableStateOf(false) }
@@ -171,11 +178,11 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
                     },
                     onSelectDisplayMode = viewModel::setCalendarDisplayMode,
                     onTapTransaction = { tx ->
-                        editingTransaction = tx
-                        showEditor = true
+                        detailTransaction = tx
                     },
                     onDeleteTransaction = viewModel::deleteTransaction,
                     onOpenSearch = { showSearch = true },
+                    onSetListSortOrder = viewModel::setListSortOrder,
                     onExecuteBatchCategoryUpdate = viewModel::executeBatchCategoryUpdate,
                     onExecuteBatchSceneUpdate = viewModel::executeBatchSceneUpdate,
                     onExecuteBatchDelete = viewModel::executeBatchDelete
@@ -300,6 +307,8 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
             initialSceneId = initSceneId,
             initialSceneIsAutoApplied = initAutoApplied,
             todayDateKey = state.todayDateKey,
+            accounts = state.allAccounts,
+            initialAccountId = state.defaultAccount?.id ?: AccountRecord.DEFAULT_MAIN_ID,
             onCreateScene = viewModel::createScene,
             onOpenSceneManagement = { showSceneManagement = true },
             onOpenCategoryManagement = { type, cat ->
@@ -308,7 +317,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
                 showCategoryManagement = true
             },
             onDismiss = { showEditor = false },
-            onSave = { type, amountCents, categoryId, sceneId, epochMillis, remark ->
+            onSave = { type, amountCents, categoryId, sceneId, epochMillis, remark, accountId, toAccountId ->
                 if (state.hapticsEnabled) {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 }
@@ -319,7 +328,9 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
                     categoryId = categoryId,
                     sceneId = sceneId,
                     epochMillis = epochMillis,
-                    remark = remark
+                    remark = remark,
+                    accountId = accountId,
+                    toAccountId = toAccountId
                 )
             },
             onDelete = if (editingTransaction == null) null else { id ->
@@ -349,10 +360,63 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
                 showCategoryManagement = true
             },
             onOpenSceneManagement = { showSceneManagement = true },
+            onOpenAccounts = { showAccounts = true },
+            onOpenPrivateSpace = { showPrivateSpace = true },
             onOpenDataManagement = { showDataManagement = true },
             onParseBytes = viewModel::parseImportBytes,
             onCommitImport = viewModel::commitImport,
             onDismiss = { showSettings = false }
+        )
+    }
+
+    detailTransaction?.let { tx ->
+        TransactionDetailDialog(
+            transaction = tx,
+            categoryName = if (tx.type == TransactionType.TRANSFER) "转账" else (state.categoriesById[tx.categoryId]?.name ?: "其他"),
+            accountName = viewModel.accountName(tx.accountId, tx.isPrivate),
+            toAccountName = tx.toAccountId?.let { viewModel.accountName(it, tx.isPrivate) },
+            sceneName = tx.sceneId?.let { state.scenesById[it]?.name },
+            onEdit = {
+                editingTransaction = tx
+                showEditor = true
+            },
+            onDelete = { viewModel.deleteTransaction(tx.id) },
+            onDismiss = { detailTransaction = null }
+        )
+    }
+
+    if (showAccounts) {
+        AccountsDialog(
+            state = state,
+            onCreateAccount = viewModel::createAccount,
+            onUpdateAccount = viewModel::updateAccount,
+            onSetArchived = viewModel::setAccountArchived,
+            onOpenPrivateSpace = {
+                showAccounts = false
+                showPrivateSpace = true
+            },
+            onOpenTransfer = {
+                showAccounts = false
+                editingTransaction = null
+                showEditor = true
+            },
+            onDismiss = { showAccounts = false }
+        )
+    }
+
+    if (showPrivateSpace) {
+        PrivateSpaceDialog(
+            state = state,
+            onSetupPasscode = viewModel::setupPrivatePasscode,
+            onUnlockPasscode = viewModel::unlockPrivateSpace,
+            onUnlockBiometrics = viewModel::unlockPrivateSpaceViaBiometrics,
+            onLock = viewModel::lockPrivateSpace,
+            onSetBiometrics = viewModel::setPrivateBiometricsEnabled,
+            onSetHideEntry = viewModel::setHidePrivateEntry,
+            onCreatePrivateAccount = viewModel::createPrivateAccount,
+            onSavePrivateTransaction = viewModel::savePrivateTransaction,
+            onDeletePrivateTransaction = viewModel::deletePrivateTransaction,
+            onDismiss = { showPrivateSpace = false }
         )
     }
 

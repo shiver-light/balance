@@ -258,7 +258,8 @@ val allCategoryIconKeys = listOf(
     "daily", "clothing", "beauty", "entertainment",
     "education", "medical", "housing", "communication",
     "gift", "travel", "salary", "bonus",
-    "investment", "reimbursement", "other"
+    "investment", "reimbursement", "other",
+    "wechat", "alipay", "bankCard", "cash", "wallet", "transfer"
 )
 
 fun categoryVector(key: String): ImageVector = when (key) {
@@ -280,5 +281,9 @@ fun categoryVector(key: String): ImageVector = when (key) {
     "bonus" -> Icons.Outlined.StarOutline
     "investment" -> Icons.AutoMirrored.Outlined.TrendingUp
     "reimbursement" -> Icons.Outlined.Description
+    "wechat", "alipay", "wallet" -> Icons.Outlined.AccountBalanceWallet
+    "bankCard" -> Icons.Outlined.ConfirmationNumber
+    "cash" -> Icons.Outlined.AccountBalanceWallet
+    "transfer" -> Icons.Outlined.GridView
     else -> Icons.Outlined.GridView
 }

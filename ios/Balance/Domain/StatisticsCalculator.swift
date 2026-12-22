@@ -14,7 +14,7 @@ enum StatisticsCalculator {
                 income += tx.amount
             case .expense:
                 expense += tx.amount
-            case .reimbursement, .reimbursementRecord:
+            case .reimbursement, .reimbursementRecord, .transfer:
                 break // Excluded from ordinary income/expense/balance
             }
         }
@@ -39,7 +39,7 @@ enum StatisticsCalculator {
                 current.income += tx.amount
             case .expense:
                 current.expense += tx.amount
-            case .reimbursement, .reimbursementRecord:
+            case .reimbursement, .reimbursementRecord, .transfer:
                 break
             }
             map[tx.dateKey] = current
@@ -60,7 +60,7 @@ enum StatisticsCalculator {
                 income += tx.amount
             case .expense:
                 expense += tx.amount
-            case .reimbursement, .reimbursementRecord:
+            case .reimbursement, .reimbursementRecord, .transfer:
                 break
             }
         }

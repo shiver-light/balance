@@ -48,12 +48,42 @@ struct LedgerHomeView: View {
                         if viewModel.viewMode == .calendar {
                             calendarSection
                         } else {
-                            LedgerListView(
-                                groups: viewModel.currentMonthGroupedByDay,
-                                categoryName: viewModel.categoryName,
-                                categoryIcon: viewModel.categoryIcon,
-                                sceneName: viewModel.sceneName,
-                                isMultiSelect: isMultiSelect,
+                            VStack(spacing: DesignTokens.Spacing.xs) {
+                                HStack {
+                                    Spacer()
+                                    Menu {
+                                        ForEach(TransactionSortOrder.allCases) { order in
+                                            Button {
+                                                viewModel.listSortOrder = order
+                                            } label: {
+                                                HStack {
+                                                    Text(order.rawValue)
+                                                    if viewModel.listSortOrder == order {
+                                                        Image(systemName: "checkmark")
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Image(systemName: "arrow.up.arrow.down")
+                                                .font(.system(size: 11))
+                                            Text(viewModel.listSortOrder.rawValue)
+                                                .font(DesignTokens.Typography.caption)
+                                        }
+                                        .foregroundStyle(theme.secondaryText)
+                                        .padding(.horizontal, DesignTokens.Spacing.lg)
+                                        .padding(.vertical, 4)
+                                    }
+                                }
+
+                                LedgerListView(
+                                    groups: viewModel.currentMonthGroupedByDay,
+                                    categoryName: viewModel.categoryName,
+                                    categoryIcon: viewModel.categoryIcon,
+                                    sceneName: viewModel.sceneName,
+                                    accountName: { viewModel.accountName(for: $0.accountId, isPrivate: $0.isPrivate) },
+                                    isMultiSelect: isMultiSelect,
                                 selectedIds: selectedIds,
                                 onTapTransaction: { tx in
                                     if isMultiSelect {
@@ -72,6 +102,7 @@ struct LedgerHomeView: View {
                                     }
                                 }
                             )
+                            }
                         }
                     }
                     .transition(.opacity)
@@ -444,6 +475,7 @@ struct LedgerHomeView: View {
                 categoryName: viewModel.categoryName,
                 categoryIcon: viewModel.categoryIcon,
                 sceneName: viewModel.sceneName,
+                accountName: { viewModel.accountName(for: $0.accountId, isPrivate: $0.isPrivate) },
                 showSerratedEdge: true,
                 isMultiSelect: isMultiSelect,
                 selectedIds: selectedIds,

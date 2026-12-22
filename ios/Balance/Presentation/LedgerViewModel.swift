@@ -124,14 +124,37 @@ final class LedgerViewModel {
     private(set) var allCategories: [CategoryRecord] = []
     private(set) var allScenes: [LedgerScene] = []
     private(set) var scenesById: [String: LedgerScene] = [:]
+    private(set) var allAccounts: [AccountRecord] = []
+    private(set) var accountsById: [String: AccountRecord] = [:]
+    var listSortOrder: TransactionSortOrder = .occurredTimeDesc
+
+    // Private Space (strictly isolated in encrypted PrivateVaultStore; empty in memory when locked)
+    let privateVaultStore: PrivateVaultStore
+    private(set) var isPrivateUnlocked: Bool = false
+    private(set) var privateAccounts: [AccountRecord] = []
+    private(set) var privateTransactions: [TransactionRecord] = []
+    var hasPrivatePasscode: Bool { privateVaultStore.hasPasscode }
+    var privateBiometricsEnabled: Bool {
+        get { privateVaultStore.isBiometricsEnabled }
+        set { privateVaultStore.isBiometricsEnabled = newValue }
+    }
+    var hidePrivateEntry: Bool {
+        get { privateVaultStore.isEntryHidden }
+        set { privateVaultStore.isEntryHidden = newValue }
+    }
 
     var lastDeletedTransaction: TransactionRecord?
     var showUndoBanner: Bool = false
     var filterFeedbackMessage: String?
 
-    init(repository: TransactionRepository, userDefaults: UserDefaults = .standard) {
+    init(
+        repository: TransactionRepository,
+        userDefaults: UserDefaults = .standard,
+        privateVaultStore: PrivateVaultStore? = nil
+    ) {
         self.repository = repository
         self.userDefaults = userDefaults
+        self.privateVaultStore = privateVaultStore ?? PrivateVaultStore(defaults: userDefaults)
 
         let todayKey = DateHelper.dateKey(from: Date())
         let ym = DateHelper.yearMonth(from: todayKey) ?? (2026, 1)
@@ -206,11 +229,14 @@ final class LedgerViewModel {
     func reloadData() {
         do {
             try repository.seedDefaultCategoriesIfNeeded()
+            try repository.ensureDefaultAccountIfNeeded()
             allTransactions = try repository.fetchAllTransactions()
             allCategories = try repository.fetchAllCategories()
             categoriesById = Dictionary(uniqueKeysWithValues: allCategories.map { ($0.id, $0) })
             allScenes = try repository.fetchAllScenes()
             scenesById = Dictionary(uniqueKeysWithValues: allScenes.map { ($0.id, $0) })
+            allAccounts = try repository.fetchAllAccounts()
+            accountsById = Dictionary(uniqueKeysWithValues: allAccounts.map { ($0.id, $0) })
 
             if let activeId = activeSceneId,
                let active = scenesById[activeId],
@@ -281,7 +307,14 @@ final class LedgerViewModel {
         let monthTx = filteredTransactions.filter { $0.dateKey.hasPrefix(prefix) }
         let grouped = Dictionary(grouping: monthTx, by: \.dateKey)
         return grouped.keys.sorted(by: >).map { key in
-            let list = (grouped[key] ?? []).sorted { $0.date > $1.date }
+            let list = (grouped[key] ?? []).sorted { lhs, rhs in
+                switch listSortOrder {
+                case .occurredTimeDesc:
+                    return lhs.date > rhs.date
+                case .createdTimeDesc:
+                    return (lhs.createdAt ?? .distantPast) > (rhs.createdAt ?? .distantPast)
+                }
+            }
             let summary = StatisticsCalculator.dailySummary(dateKey: key, transactions: list)
             return (key, list, summary)
         }
@@ -358,13 +391,28 @@ final class LedgerViewModel {
         categoryId: String,
         sceneId: String?,
         date: Date,
-        remark: String?
+        remark: String?,
+        accountId: String? = nil,
+        toAccountId: String? = nil,
+        occurredTimeZoneId: String? = nil,
+        rejectFutureTime: Bool = false
     ) {
-        let finalCategoryId = categoryId.isEmpty ? DefaultCategories.fallbackCategoryId(for: type) : categoryId
-        let dateKey = DateHelper.dateKey(from: date)
+        if rejectFutureTime && DateHelper.isFutureMinute(date) { return }
+        let finalCategoryId = (type == .transfer) ? "cat_transfer" : (categoryId.isEmpty ? DefaultCategories.fallbackCategoryId(for: type) : categoryId)
+        let tzId = (occurredTimeZoneId?.isEmpty == false) ? occurredTimeZoneId! : TimeZone.current.identifier
+        let tz = TimeZone(identifier: tzId) ?? .current
+        let dateKey = DateHelper.dateKey(from: date, timeZone: tz)
         let trimmedRemark = remark?.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalRemark = (trimmedRemark?.isEmpty == false) ? trimmedRemark : nil
         let normalizedSceneId = (sceneId?.isEmpty == false) ? sceneId : nil
+        let resolvedAccountId = (accountId?.isEmpty == false) ? accountId! : (defaultAccount?.id ?? AccountRecord.defaultMainId)
+        let resolvedToAccountId = (type == .transfer && toAccountId?.isEmpty == false) ? toAccountId : nil
+        if type == .transfer {
+            guard let toId = resolvedToAccountId,
+                  toId != resolvedAccountId,
+                  accountsById[resolvedAccountId] != nil,
+                  accountsById[toId] != nil else { return }
+        }
         let now = Date()
 
         let existing = existingId.flatMap { id in allTransactions.first(where: { $0.id == id }) }
@@ -372,15 +420,19 @@ final class LedgerViewModel {
             id: existing?.id ?? "tx_\(UUID().uuidString.lowercased())",
             date: date,
             dateKey: dateKey,
+            occurredTimeZoneId: tzId,
             type: type,
             amount: amountCents,
             categoryId: finalCategoryId,
+            accountId: resolvedAccountId,
+            toAccountId: resolvedToAccountId,
             sceneId: normalizedSceneId,
             remark: finalRemark,
             hasReimbursement: existing?.hasReimbursement ?? false,
             sourceId: existing?.sourceId,
-            isUserModified: true,
-            createdAt: existing?.createdAt ?? now,
+            isUserModified: existing != nil,
+            isPrivate: false,
+            createdAt: existing != nil ? existing?.createdAt : now,
             updatedAt: now
         )
         try? repository.saveTransaction(record, markUserModified: true)
@@ -1077,5 +1129,180 @@ final class LedgerViewModel {
     func dismissBatchUndo() {
         batchUndoAction = nil
         batchUndoConflictMessage = nil
+    }
+
+    // MARK: - Accounts & Dual-Time Sorting
+
+    var activeAccounts: [AccountRecord] {
+        allAccounts.filter { !$0.archived }
+    }
+
+    var defaultAccount: AccountRecord? {
+        activeAccounts.first(where: { $0.isDefault }) ?? activeAccounts.first
+    }
+
+    var totalAssetsCents: Int64 {
+        AccountCalculator.totalAssetsCents(accounts: allAccounts, transactions: allTransactions)
+    }
+
+    func accountName(for id: String, isPrivate: Bool = false) -> String {
+        if isPrivate {
+            return privateAccounts.first(where: { $0.id == id })?.name ?? "私密账户"
+        }
+        return accountsById[id]?.name ?? "日常账户"
+    }
+
+    func accountSummary(for account: AccountRecord) -> AccountSummary {
+        let source = account.isPrivate ? privateTransactions : allTransactions
+        return AccountCalculator.summarize(account: account, transactions: source)
+    }
+
+    func createAccount(name: String, kind: AccountKind, icon: String, initialBalanceCents: Int64, isDefault: Bool) throws -> AccountRecord {
+        let created = try repository.createAccount(name: name, kind: kind, icon: icon, initialBalanceCents: initialBalanceCents, isDefault: isDefault)
+        reloadData()
+        return created
+    }
+
+    func updateAccount(id: String, name: String, kind: AccountKind, icon: String, initialBalanceCents: Int64, isDefault: Bool) throws {
+        try repository.updateAccount(id: id, name: name, kind: kind, icon: icon, initialBalanceCents: initialBalanceCents, isDefault: isDefault)
+        reloadData()
+    }
+
+    func setAccountArchived(id: String, archived: Bool) throws {
+        try repository.setAccountArchived(id: id, archived: archived)
+        reloadData()
+    }
+
+    // MARK: - Private Space
+
+    func setupPrivatePasscode(_ passcode: String) throws {
+        try privateVaultStore.setPasscode(passcode)
+        let payload = try privateVaultStore.loadVault()
+        try privateVaultStore.saveVault(payload)
+        privateAccounts = payload.accounts
+        privateTransactions = payload.transactions
+        isPrivateUnlocked = true
+    }
+
+    func unlockPrivateSpace(passcode: String) throws -> Bool {
+        guard privateVaultStore.verifyPasscode(passcode) else { return false }
+        let payload = try privateVaultStore.loadVault()
+        privateAccounts = payload.accounts
+        privateTransactions = payload.transactions
+        isPrivateUnlocked = true
+        return true
+    }
+
+    func unlockPrivateSpaceWithBiometrics() async -> Bool {
+        guard privateVaultStore.hasPasscode, privateVaultStore.isBiometricsEnabled else { return false }
+        let ok = await privateVaultStore.authenticateWithBiometrics()
+        guard ok else { return false }
+        if let payload = try? privateVaultStore.loadVault() {
+            privateAccounts = payload.accounts
+            privateTransactions = payload.transactions
+            isPrivateUnlocked = true
+            return true
+        }
+        return false
+    }
+
+    func lockPrivateSpace() {
+        isPrivateUnlocked = false
+        privateAccounts = []
+        privateTransactions = []
+    }
+
+    var activePrivateAccounts: [AccountRecord] {
+        privateAccounts.filter { !$0.archived }
+    }
+
+    var defaultPrivateAccount: AccountRecord? {
+        activePrivateAccounts.first(where: { $0.isDefault }) ?? activePrivateAccounts.first
+    }
+
+    func createPrivateAccount(name: String, kind: AccountKind, icon: String, initialBalanceCents: Int64, isDefault: Bool) throws {
+        guard isPrivateUnlocked else { return }
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        var accounts = privateAccounts
+        if isDefault || accounts.isEmpty {
+            accounts = accounts.map {
+                AccountRecord(id: $0.id, name: $0.name, kind: $0.kind, icon: $0.icon, initialBalanceCents: $0.initialBalanceCents, isPrivate: true, isDefault: false, sortOrder: $0.sortOrder, archived: $0.archived, createdAt: $0.createdAt)
+            }
+        }
+        let nextOrder = (accounts.map(\.sortOrder).max() ?? -1) + 1
+        accounts.append(AccountRecord(
+            id: "pacc_\(UUID().uuidString.prefix(8))",
+            name: trimmed,
+            kind: kind,
+            icon: icon.isEmpty ? kind.defaultIcon : icon,
+            initialBalanceCents: initialBalanceCents,
+            isPrivate: true,
+            isDefault: isDefault || accounts.isEmpty,
+            sortOrder: nextOrder,
+            archived: false,
+            createdAt: Date()
+        ))
+        try privateVaultStore.saveVault(PrivateVaultPayload(accounts: accounts, transactions: privateTransactions))
+        privateAccounts = accounts
+    }
+
+    func savePrivateTransaction(
+        existingId: String?,
+        type: TransactionType,
+        amountCents: Int64,
+        categoryId: String,
+        sceneId: String?,
+        date: Date,
+        remark: String?,
+        accountId: String?,
+        toAccountId: String? = nil
+    ) throws {
+        guard isPrivateUnlocked, !DateHelper.isFutureMinute(date) else { return }
+        let finalCategoryId = (type == .transfer) ? "cat_transfer" : (categoryId.isEmpty ? DefaultCategories.fallbackCategoryId(for: type) : categoryId)
+        let tzId = TimeZone.current.identifier
+        let dateKey = DateHelper.dateKey(from: date)
+        let resolvedAcc = (accountId?.isEmpty == false) ? accountId! : (defaultPrivateAccount?.id ?? AccountRecord.defaultPrivateId)
+        let resolvedTo = (type == .transfer && toAccountId?.isEmpty == false) ? toAccountId : nil
+        if type == .transfer {
+            guard let toId = resolvedTo,
+                  toId != resolvedAcc,
+                  privateAccounts.contains(where: { $0.id == resolvedAcc }),
+                  privateAccounts.contains(where: { $0.id == toId }) else { return }
+        }
+        let now = Date()
+        var list = privateTransactions
+        let existing = existingId.flatMap { id in list.first(where: { $0.id == id }) }
+        let record = TransactionRecord(
+            id: existing?.id ?? "ptx_\(UUID().uuidString.lowercased())",
+            date: date,
+            dateKey: dateKey,
+            occurredTimeZoneId: tzId,
+            type: type,
+            amount: amountCents,
+            categoryId: finalCategoryId,
+            accountId: resolvedAcc,
+            toAccountId: resolvedTo,
+            sceneId: (sceneId?.isEmpty == false) ? sceneId : nil,
+            remark: (remark?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false) ? remark?.trimmingCharacters(in: .whitespacesAndNewlines) : nil,
+            hasReimbursement: false,
+            sourceId: nil,
+            isUserModified: existing != nil,
+            isPrivate: true,
+            createdAt: existing != nil ? existing?.createdAt : now,
+            updatedAt: now
+        )
+        list.removeAll { $0.id == record.id }
+        list.insert(record, at: 0)
+        list.sort { $0.date > $1.date }
+        try privateVaultStore.saveVault(PrivateVaultPayload(accounts: privateAccounts, transactions: list))
+        privateTransactions = list
+    }
+
+    func deletePrivateTransaction(id: String) throws {
+        guard isPrivateUnlocked else { return }
+        let list = privateTransactions.filter { $0.id != id }
+        try privateVaultStore.saveVault(PrivateVaultPayload(accounts: privateAccounts, transactions: list))
+        privateTransactions = list
     }
 }

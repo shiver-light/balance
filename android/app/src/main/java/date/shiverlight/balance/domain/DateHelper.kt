@@ -162,8 +162,31 @@ object DateHelper {
         }
     }
 
-    fun formatTime(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault()): String =
+    fun formatTime(epochMillis: Long, zoneId: ZoneId): String =
         Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalTime().format(timeFormatter)
+
+    fun formatTime(epochMillis: Long, timeZoneId: String? = null): String {
+        val zone = timeZoneId?.takeIf { it.isNotBlank() }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+        return Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalTime().format(timeFormatter)
+    }
+
+    fun formatFullDateTime(epochMillis: Long, timeZoneId: String? = null): String {
+        val zone = timeZoneId?.takeIf { it.isNotBlank() }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+        val ldt = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDateTime()
+        return "%04d-%02d-%02d %02d:%02d".format(ldt.year, ldt.monthValue, ldt.dayOfMonth, ldt.hour, ldt.minute)
+    }
+
+    fun formatEditorTimeBadge(epochMillis: Long, dateKey: String, todayKey: String, timeZoneId: String? = null): String {
+        val label = formatEditorDateLabel(dateKey, todayKey)
+        return "$label ${formatTime(epochMillis, timeZoneId)}"
+    }
+
+    fun isFutureMinute(epochMillis: Long, nowMillis: Long = System.currentTimeMillis()): Boolean {
+        val zone = ZoneId.systemDefault()
+        val targetMin = Instant.ofEpochMilli(epochMillis).atZone(zone).toLocalDateTime().withSecond(0).withNano(0)
+        val nowMin = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDateTime().withSecond(0).withNano(0)
+        return targetMin.isAfter(nowMin)
+    }
 
     fun shiftMonth(year: Int, month: Int, delta: Int): Pair<Int, Int> {
         val ym = YearMonth.of(year, month).plusMonths(delta.toLong())

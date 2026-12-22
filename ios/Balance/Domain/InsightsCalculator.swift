@@ -208,7 +208,7 @@ enum InsightsCalculator {
                     expenseUpToToday += tx.amount
                 }
                 if day > 0 { dailyExpense[day, default: 0] += tx.amount }
-            case .reimbursement, .reimbursementRecord:
+            case .reimbursement, .reimbursementRecord, .transfer:
                 break
             }
         }
@@ -322,7 +322,7 @@ enum InsightsCalculator {
                     expenseUpToToday += tx.amount
                 }
                 if m > 0 { monthlyExpense[m, default: 0] += tx.amount }
-            case .reimbursement, .reimbursementRecord:
+            case .reimbursement, .reimbursementRecord, .transfer:
                 break
             }
         }

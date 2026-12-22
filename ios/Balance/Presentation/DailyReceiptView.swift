@@ -7,6 +7,7 @@ struct DailyReceiptView: View {
     let categoryName: (String) -> String
     let categoryIcon: (String) -> String
     let sceneName: (String?) -> String?
+    let accountName: (TransactionRecord) -> String?
     let showSerratedEdge: Bool
     var isMultiSelect: Bool = false
     var selectedIds: Set<String> = []
@@ -22,6 +23,7 @@ struct DailyReceiptView: View {
         categoryName: @escaping (String) -> String,
         categoryIcon: @escaping (String) -> String,
         sceneName: @escaping (String?) -> String? = { _ in nil },
+        accountName: @escaping (TransactionRecord) -> String? = { _ in nil },
         showSerratedEdge: Bool = true,
         isMultiSelect: Bool = false,
         selectedIds: Set<String> = [],
@@ -35,6 +37,7 @@ struct DailyReceiptView: View {
         self.categoryName = categoryName
         self.categoryIcon = categoryIcon
         self.sceneName = sceneName
+        self.accountName = accountName
         self.showSerratedEdge = showSerratedEdge
         self.isMultiSelect = isMultiSelect
         self.selectedIds = selectedIds
@@ -81,9 +84,11 @@ struct DailyReceiptView: View {
                                     }
                                     TransactionRowView(
                                         transaction: tx,
-                                        categoryName: categoryName(tx.categoryId),
-                                        categoryIcon: categoryIcon(tx.categoryId),
-                                        sceneName: sceneName(tx.sceneId)
+                                        categoryName: tx.type == .transfer ? "转账" : categoryName(tx.categoryId),
+                                        categoryIcon: tx.type == .transfer ? "transfer" : categoryIcon(tx.categoryId),
+                                        sceneName: sceneName(tx.sceneId),
+                                        timeText: DateHelper.formatTime(tx.occurredAt, timeZoneId: tx.occurredTimeZoneId),
+                                        accountName: accountName(tx)
                                     )
                                 }
                                 .background(theme.surface)
@@ -191,6 +196,8 @@ struct TransactionRowView: View {
     let categoryName: String
     let categoryIcon: String
     let sceneName: String?
+    var timeText: String? = nil
+    var accountName: String? = nil
 
     @Environment(\.appTheme) private var theme
 
@@ -210,15 +217,12 @@ struct TransactionRowView: View {
                     .truncationMode(.tail)
 
                 let subtitleText: String? = {
-                    if hasRemark && hasScene {
-                        return "\(categoryName) · \(sceneName!)"
-                    } else if hasRemark {
-                        return categoryName
-                    } else if hasScene {
-                        return sceneName!
-                    } else {
-                        return nil
-                    }
+                    var parts: [String] = []
+                    if hasRemark { parts.append(categoryName) }
+                    if hasScene, let s = sceneName { parts.append(s) }
+                    if let t = timeText, !t.isEmpty { parts.append(t) }
+                    if let a = accountName, !a.isEmpty { parts.append(a) }
+                    return parts.isEmpty ? nil : parts.joined(separator: " · ")
                 }()
 
                 if subtitleText != nil || !transaction.type.isOrdinaryStatIncluded {
@@ -262,7 +266,7 @@ struct TransactionRowView: View {
             return "+\(AmountParser.formatCompact(cents: transaction.amount))"
         case .expense:
             return "-\(AmountParser.formatCompact(cents: transaction.amount))"
-        case .reimbursement, .reimbursementRecord:
+        case .reimbursement, .reimbursementRecord, .transfer:
             return AmountParser.formatCompact(cents: transaction.amount)
         }
     }
@@ -271,7 +275,7 @@ struct TransactionRowView: View {
         switch transaction.type {
         case .income: return theme.income
         case .expense: return theme.expense
-        case .reimbursement, .reimbursementRecord: return theme.secondaryText
+        case .reimbursement, .reimbursementRecord, .transfer: return theme.secondaryText
         }
     }
 }

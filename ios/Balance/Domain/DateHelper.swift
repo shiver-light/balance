@@ -195,8 +195,40 @@ enum DateHelper {
         return "\(m)月\(d)日"
     }
 
-    static func formatTime(_ date: Date) -> String {
-        timeFormatter.string(from: date)
+    static func formatTime(_ date: Date, timeZoneId: String? = nil) -> String {
+        let tz = timeZoneId.flatMap { TimeZone(identifier: $0) } ?? TimeZone.current
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = tz
+        f.dateFormat = "HH:mm"
+        return f.string(from: date)
+    }
+
+    static func formatFullDateTime(_ date: Date, timeZoneId: String? = nil) -> String {
+        let tz = timeZoneId.flatMap { TimeZone(identifier: $0) } ?? TimeZone.current
+        let f = DateFormatter()
+        f.calendar = Calendar(identifier: .gregorian)
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = tz
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f.string(from: date)
+    }
+
+    static func formatEditorTimeBadge(date: Date, dateKey: String, todayKey: String, timeZoneId: String? = nil) -> String {
+        let label = formatEditorDateLabel(dateKey: dateKey, todayKey: todayKey)
+        return "\(label) \(formatTime(date, timeZoneId: timeZoneId))"
+    }
+
+    static func isFutureMinute(_ date: Date, now: Date = Date()) -> Bool {
+        // Allow up to end of current minute
+        let cal = Calendar(identifier: .gregorian)
+        let targetMin = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let nowMin = cal.dateComponents([.year, .month, .day, .hour, .minute], from: now)
+        guard let d1 = cal.date(from: targetMin), let d2 = cal.date(from: nowMin) else {
+            return date > now
+        }
+        return d1 > d2
     }
 
     static func shiftMonth(year: Int, month: Int, by delta: Int) -> (year: Int, month: Int) {

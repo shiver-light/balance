@@ -273,6 +273,7 @@ enum TransactionQueryEngine {
             case .income: incomeTotal += tx.amount
             case .reimbursement: reimbTotal += tx.amount
             case .reimbursementRecord: reimbRecordTotal += tx.amount
+            case .transfer: break
             }
         }
 

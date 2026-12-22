@@ -13,7 +13,7 @@ object StatisticsCalculator {
             when (tx.type) {
                 TransactionType.INCOME -> income += tx.amount
                 TransactionType.EXPENSE -> expense += tx.amount
-                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD -> Unit
+                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD, TransactionType.TRANSFER -> Unit
             }
         }
 
@@ -36,7 +36,7 @@ object StatisticsCalculator {
             val updated = when (tx.type) {
                 TransactionType.INCOME -> (current.first + tx.amount) to current.second
                 TransactionType.EXPENSE -> current.first to (current.second + tx.amount)
-                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD -> current
+                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD, TransactionType.TRANSFER -> current
             }
             map[tx.dateKey] = updated
         }
@@ -54,7 +54,7 @@ object StatisticsCalculator {
             when (tx.type) {
                 TransactionType.INCOME -> income += tx.amount
                 TransactionType.EXPENSE -> expense += tx.amount
-                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD -> Unit
+                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD, TransactionType.TRANSFER -> Unit
             }
         }
         return DailySummary(dateKey = dateKey, incomeCents = income, expenseCents = expense)

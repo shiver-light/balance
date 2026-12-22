@@ -160,7 +160,7 @@ object InsightsCalculator {
                     }
                     if (day > 0) dailyExpense[day] = (dailyExpense[day] ?: 0L) + tx.amount
                 }
-                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD -> Unit
+                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD, TransactionType.TRANSFER -> Unit
             }
         }
 
@@ -272,7 +272,7 @@ object InsightsCalculator {
                     }
                     if (m > 0) monthlyExpense[m] = (monthlyExpense[m] ?: 0L) + tx.amount
                 }
-                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD -> Unit
+                TransactionType.REIMBURSEMENT, TransactionType.REIMBURSEMENT_RECORD, TransactionType.TRANSFER -> Unit
             }
         }
 

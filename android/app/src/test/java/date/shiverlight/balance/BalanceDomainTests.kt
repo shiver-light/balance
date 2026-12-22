@@ -15,6 +15,9 @@ import date.shiverlight.balance.domain.SearchTypeFilter
 import date.shiverlight.balance.domain.TransactionQuery
 import date.shiverlight.balance.domain.TransactionQueryEngine
 import date.shiverlight.balance.domain.AmountExpressionStatus
+import date.shiverlight.balance.domain.AccountCalculator
+import date.shiverlight.balance.domain.AccountKind
+import date.shiverlight.balance.domain.AccountRecord
 import date.shiverlight.balance.domain.AmountParser
 import date.shiverlight.balance.domain.CategoryRecord
 import date.shiverlight.balance.domain.DateHelper
@@ -1086,5 +1089,30 @@ class BalanceDomainTests {
 
         val sceneList = SceneInsightsCalculator.computeSceneList(txs, scenes, SceneTimeRange.AllTime, SceneMetricMode.EXPENSE, true, "2026-12-21")
         assertEquals(monthly.expenseCents, sceneList.sumOf { it.expenseCents })
+    }
+
+    @Test
+    fun multiAccountTransferDualTimeAndPrivateIsolation() {
+        val wechat = AccountRecord("acc_wx", "微信零钱", AccountKind.WECHAT, "wechat", 10_000L, false, true, 0, false, 0L)
+        val bank = AccountRecord("acc_bank", "招商银行", AccountKind.BANK_CARD, "bankCard", 50_000L, false, false, 1, false, 0L)
+        val privAcc = AccountRecord("acc_priv", "私密账户", AccountKind.CUSTOM, "wallet", 99_900L, true, true, 0, false, 0L)
+
+        val now = System.currentTimeMillis()
+        val past = now - 3_600_000L
+        val txs = listOf(
+            TransactionRecord("t1", past, "2026-12-21", TransactionType.EXPENSE, 2_500L, "cat_expense_food", null, "午饭", false, null, false, now, now, "Asia/Shanghai", wechat.id, null, false),
+            TransactionRecord("t2", past - 600_000L, "2026-12-21", TransactionType.TRANSFER, 3_000L, "cat_transfer", null, "提现", false, null, false, now, now, "Asia/Shanghai", wechat.id, bank.id, false),
+            TransactionRecord("p1", past, "2026-12-21", TransactionType.EXPENSE, 8_888L, "cat_expense_other", null, "私密", false, null, false, now, now, "Asia/Shanghai", privAcc.id, null, true)
+        )
+
+        // Account balances & private isolation
+        assertEquals(10_000L - 2_500L - 3_000L, AccountCalculator.summarize(wechat, txs).balanceCents)
+        assertEquals(50_000L + 3_000L, AccountCalculator.summarize(bank, txs).balanceCents)
+        assertEquals(10_000L - 2_500L + 50_000L, AccountCalculator.totalAssetsCents(listOf(wechat, bank), txs))
+        assertEquals(99_900L - 8_888L, AccountCalculator.summarize(privAcc, txs).balanceCents)
+
+        // Future minute validation
+        assertTrue(DateHelper.isFutureMinute(now + 120_000L, now))
+        assertFalse(DateHelper.isFutureMinute(past, now))
     }
 }

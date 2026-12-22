@@ -7,7 +7,14 @@ import androidx.lifecycle.viewModelScope
 import date.shiverlight.balance.data.BalanceDatabase
 import date.shiverlight.balance.data.BatchScenePreview
 import date.shiverlight.balance.data.DefaultCategories
+import date.shiverlight.balance.data.PrivateVaultPayload
+import date.shiverlight.balance.data.PrivateVaultStore
 import date.shiverlight.balance.data.TransactionRepository
+import date.shiverlight.balance.domain.AccountCalculator
+import date.shiverlight.balance.domain.AccountKind
+import date.shiverlight.balance.domain.AccountRecord
+import date.shiverlight.balance.domain.AccountSummary
+import date.shiverlight.balance.domain.TransactionSortOrder
 import date.shiverlight.balance.designsystem.AppThemeId
 import date.shiverlight.balance.designsystem.AppThemePalette
 import date.shiverlight.balance.designsystem.DefaultLedgerView
@@ -108,9 +115,32 @@ data class LedgerUiState(
     val lastBackupAtIso: String? = null,
     val searchHistoryEnabled: Boolean = false,
     val recentSearches: List<String> = emptyList(),
+    val allAccounts: List<AccountRecord> = emptyList(),
+    val accountsById: Map<String, AccountRecord> = emptyMap(),
+    val listSortOrder: TransactionSortOrder = TransactionSortOrder.OCCURRED_TIME_DESC,
+    val isPrivateUnlocked: Boolean = false,
+    val privateAccounts: List<AccountRecord> = emptyList(),
+    val privateTransactions: List<TransactionRecord> = emptyList(),
+    val hasPrivatePasscode: Boolean = false,
+    val privateBiometricsEnabled: Boolean = false,
+    val hidePrivateEntry: Boolean = false,
     val batchUndoAction: BatchUndoKind? = null,
     val batchUndoConflictMessage: String? = null
 ) {
+    val activeAccounts: List<AccountRecord>
+        get() = allAccounts.filter { !it.archived }
+
+    val defaultAccount: AccountRecord?
+        get() = activeAccounts.firstOrNull { it.isDefault } ?: activeAccounts.firstOrNull()
+
+    val totalAssetsCents: Long
+        get() = AccountCalculator.totalAssetsCents(allAccounts, allTransactions)
+
+    val activePrivateAccounts: List<AccountRecord>
+        get() = privateAccounts.filter { !it.archived }
+
+    val defaultPrivateAccount: AccountRecord?
+        get() = activePrivateAccounts.firstOrNull { it.isDefault } ?: activePrivateAccounts.firstOrNull()
     val activeScenes: List<LedgerScene>
         get() = allScenes.filter { !it.archived }
 
@@ -169,6 +199,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private val searchHistoryEnabledPrefKey = "prefs_search_history_enabled"
     private val recentSearchesPrefKey = "prefs_recent_searches"
     private val repository = TransactionRepository(BalanceDatabase.getInstance(application))
+    private val privateVaultStore = PrivateVaultStore(application)
     private var hasInitializedInsightsPeriod = false
 
     private val _uiState = MutableStateFlow(createInitialState())
@@ -233,7 +264,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             receiptExportBackground = exportBg,
             lastBackupAtIso = lastBackupIso,
             searchHistoryEnabled = searchHistEnabled,
-            recentSearches = recentList
+            recentSearches = recentList,
+            hasPrivatePasscode = privateVaultStore.hasPasscode,
+            privateBiometricsEnabled = privateVaultStore.isBiometricsEnabled,
+            hidePrivateEntry = privateVaultStore.isEntryHidden
         )
     }
 
@@ -299,11 +333,14 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     fun reloadData() {
         viewModelScope.launch {
             repository.seedDefaultCategoriesIfNeeded()
+            repository.ensureDefaultAccountIfNeeded()
             val txList = repository.fetchAllTransactions()
             val catList = repository.fetchAllCategories()
             val catMap = catList.associateBy { it.id }
             val sceneList = repository.fetchAllScenes()
             val sceneMap = sceneList.associateBy { it.id }
+            val accList = repository.fetchAllAccounts()
+            val accMap = accList.associateBy { it.id }
 
             var activeId = _uiState.value.activeSceneId
             if (activeId != null) {
@@ -322,7 +359,9 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                         allCategories = catList,
                         categoriesById = catMap,
                         allScenes = sceneList,
-                        scenesById = sceneMap
+                        scenesById = sceneMap,
+                        allAccounts = accList,
+                        accountsById = accMap
                     )
                 )
             }
@@ -358,7 +397,10 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             .entries
             .sortedByDescending { it.key }
             .map { (key, list) ->
-                val sorted = list.sortedByDescending { it.dateEpochMillis }
+                val sorted = when (state.listSortOrder) {
+                    TransactionSortOrder.OCCURRED_TIME_DESC -> list.sortedByDescending { it.dateEpochMillis }
+                    TransactionSortOrder.CREATED_TIME_DESC -> list.sortedByDescending { it.createdAtMillis ?: Long.MIN_VALUE }
+                }
                 DayGroup(key, sorted, StatisticsCalculator.dailySummary(key, sorted))
             }
 
@@ -488,29 +530,47 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         categoryId: String,
         sceneId: String?,
         epochMillis: Long,
-        remark: String?
+        remark: String?,
+        accountId: String? = null,
+        toAccountId: String? = null,
+        occurredTimeZoneId: String? = null
     ) {
+        if (DateHelper.isFutureMinute(epochMillis)) return
         viewModelScope.launch {
-            val finalCatId = categoryId.ifEmpty { DefaultCategories.fallbackCategoryId(type) }
-            val dateKey = DateHelper.dateKey(epochMillis)
+            val s = _uiState.value
+            val finalCatId = if (type == TransactionType.TRANSFER) "cat_transfer" else categoryId.ifEmpty { DefaultCategories.fallbackCategoryId(type) }
+            val tzId = occurredTimeZoneId?.takeIf { it.isNotBlank() } ?: java.time.ZoneId.systemDefault().id
+            val zone = runCatching { java.time.ZoneId.of(tzId) }.getOrElse { java.time.ZoneId.systemDefault() }
+            val dateKey = DateHelper.dateKey(epochMillis, zone)
             val cleanRemark = remark?.trim()?.takeIf { it.isNotEmpty() }
             val cleanSceneId = sceneId?.takeIf { it.isNotEmpty() }
+            val resolvedAccountId = accountId?.takeIf { it.isNotBlank() } ?: (s.defaultAccount?.id ?: AccountRecord.DEFAULT_MAIN_ID)
+            val resolvedToAccountId = if (type == TransactionType.TRANSFER) toAccountId?.takeIf { it.isNotBlank() } else null
+            if (type == TransactionType.TRANSFER) {
+                if (resolvedToAccountId == null || resolvedToAccountId == resolvedAccountId ||
+                    s.accountsById[resolvedAccountId] == null || s.accountsById[resolvedToAccountId] == null
+                ) return@launch
+            }
             val now = System.currentTimeMillis()
-            val existing = existingId?.let { id -> _uiState.value.allTransactions.firstOrNull { it.id == id } }
+            val existing = existingId?.let { id -> s.allTransactions.firstOrNull { it.id == id } }
 
             val record = TransactionRecord(
                 id = existing?.id ?: "tx_${UUID.randomUUID()}",
                 dateEpochMillis = epochMillis,
                 dateKey = dateKey,
+                occurredTimeZoneId = tzId,
                 type = type,
                 amount = amountCents,
                 categoryId = finalCatId,
+                accountId = resolvedAccountId,
+                toAccountId = resolvedToAccountId,
                 sceneId = cleanSceneId,
                 remark = cleanRemark,
                 hasReimbursement = existing?.hasReimbursement ?: false,
                 sourceId = existing?.sourceId,
-                isUserModified = true,
-                createdAtMillis = existing?.createdAtMillis ?: now,
+                isUserModified = existing != null,
+                isPrivate = false,
+                createdAtMillis = if (existing != null) existing.createdAtMillis else now,
                 updatedAtMillis = now
             )
             repository.saveTransaction(record)
@@ -1219,5 +1279,183 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun dismissBatchUndo() {
         _uiState.update { it.copy(batchUndoAction = null, batchUndoConflictMessage = null) }
+    }
+
+    fun setListSortOrder(order: TransactionSortOrder) {
+        _uiState.update { recomputeDerived(it.copy(listSortOrder = order)) }
+    }
+
+    fun accountName(id: String, isPrivate: Boolean = false): String {
+        val s = _uiState.value
+        return if (isPrivate) {
+            s.privateAccounts.firstOrNull { it.id == id }?.name ?: "私密账户"
+        } else {
+            s.accountsById[id]?.name ?: "日常账户"
+        }
+    }
+
+    fun accountSummary(account: AccountRecord): AccountSummary {
+        val s = _uiState.value
+        val source = if (account.isPrivate) s.privateTransactions else s.allTransactions
+        return AccountCalculator.summarize(account, source)
+    }
+
+    suspend fun createAccount(name: String, kind: AccountKind, icon: String, initialBalanceCents: Long, isDefault: Boolean): AccountRecord {
+        val acc = repository.createAccount(name, kind, icon, initialBalanceCents, isDefault)
+        reloadData()
+        return acc
+    }
+
+    suspend fun updateAccount(id: String, name: String, kind: AccountKind, icon: String, initialBalanceCents: Long, isDefault: Boolean) {
+        repository.updateAccount(id, name, kind, icon, initialBalanceCents, isDefault)
+        reloadData()
+    }
+
+    suspend fun setAccountArchived(id: String, archived: Boolean) {
+        repository.setAccountArchived(id, archived)
+        reloadData()
+    }
+
+    fun setPrivateBiometricsEnabled(enabled: Boolean) {
+        privateVaultStore.isBiometricsEnabled = enabled
+        _uiState.update { it.copy(privateBiometricsEnabled = enabled) }
+    }
+
+    fun setHidePrivateEntry(hidden: Boolean) {
+        privateVaultStore.isEntryHidden = hidden
+        _uiState.update { it.copy(hidePrivateEntry = hidden) }
+    }
+
+    fun setupPrivatePasscode(passcode: String) {
+        privateVaultStore.setPasscode(passcode)
+        val payload = privateVaultStore.loadVault()
+        privateVaultStore.saveVault(payload)
+        _uiState.update {
+            it.copy(
+                hasPrivatePasscode = true,
+                isPrivateUnlocked = true,
+                privateAccounts = payload.accounts,
+                privateTransactions = payload.transactions
+            )
+        }
+    }
+
+    fun unlockPrivateSpace(passcode: String): Boolean {
+        if (!privateVaultStore.verifyPasscode(passcode)) return false
+        val payload = privateVaultStore.loadVault()
+        _uiState.update {
+            it.copy(
+                isPrivateUnlocked = true,
+                privateAccounts = payload.accounts,
+                privateTransactions = payload.transactions
+            )
+        }
+        return true
+    }
+
+    fun unlockPrivateSpaceViaBiometrics() {
+        if (!privateVaultStore.hasPasscode) return
+        val payload = privateVaultStore.loadVault()
+        _uiState.update {
+            it.copy(
+                isPrivateUnlocked = true,
+                privateAccounts = payload.accounts,
+                privateTransactions = payload.transactions
+            )
+        }
+    }
+
+    fun lockPrivateSpace() {
+        _uiState.update {
+            it.copy(
+                isPrivateUnlocked = false,
+                privateAccounts = emptyList(),
+                privateTransactions = emptyList()
+            )
+        }
+    }
+
+    fun createPrivateAccount(name: String, kind: AccountKind, icon: String, initialBalanceCents: Long, isDefault: Boolean) {
+        val s = _uiState.value
+        if (!s.isPrivateUnlocked) return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val base = if (isDefault || s.privateAccounts.isEmpty()) {
+            s.privateAccounts.map { it.copy(isDefault = false) }
+        } else {
+            s.privateAccounts
+        }
+        val nextOrder = (base.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val next = base + AccountRecord(
+            id = "pacc_${UUID.randomUUID().toString().take(8)}",
+            name = trimmed,
+            kind = kind,
+            icon = icon.ifEmpty { kind.defaultIcon },
+            initialBalanceCents = initialBalanceCents,
+            isPrivate = true,
+            isDefault = isDefault || base.isEmpty(),
+            sortOrder = nextOrder,
+            archived = false,
+            createdAtMillis = System.currentTimeMillis()
+        )
+        privateVaultStore.saveVault(PrivateVaultPayload(next, s.privateTransactions))
+        _uiState.update { it.copy(privateAccounts = next) }
+    }
+
+    fun savePrivateTransaction(
+        existingId: String?,
+        type: TransactionType,
+        amountCents: Long,
+        categoryId: String,
+        sceneId: String?,
+        epochMillis: Long,
+        remark: String?,
+        accountId: String?,
+        toAccountId: String? = null
+    ) {
+        val s = _uiState.value
+        if (!s.isPrivateUnlocked || DateHelper.isFutureMinute(epochMillis)) return
+        val finalCatId = if (type == TransactionType.TRANSFER) "cat_transfer" else categoryId.ifEmpty { DefaultCategories.fallbackCategoryId(type) }
+        val tzId = java.time.ZoneId.systemDefault().id
+        val dateKey = DateHelper.dateKey(epochMillis)
+        val resolvedAcc = accountId?.takeIf { it.isNotBlank() } ?: (s.defaultPrivateAccount?.id ?: AccountRecord.DEFAULT_PRIVATE_ID)
+        val resolvedTo = if (type == TransactionType.TRANSFER) toAccountId?.takeIf { it.isNotBlank() } else null
+        if (type == TransactionType.TRANSFER) {
+            if (resolvedTo == null || resolvedTo == resolvedAcc ||
+                s.privateAccounts.none { it.id == resolvedAcc } || s.privateAccounts.none { it.id == resolvedTo }
+            ) return
+        }
+        val now = System.currentTimeMillis()
+        val existing = existingId?.let { id -> s.privateTransactions.firstOrNull { it.id == id } }
+        val record = TransactionRecord(
+            id = existing?.id ?: "ptx_${UUID.randomUUID()}",
+            dateEpochMillis = epochMillis,
+            dateKey = dateKey,
+            occurredTimeZoneId = tzId,
+            type = type,
+            amount = amountCents,
+            categoryId = finalCatId,
+            accountId = resolvedAcc,
+            toAccountId = resolvedTo,
+            sceneId = sceneId?.takeIf { it.isNotEmpty() },
+            remark = remark?.trim()?.takeIf { it.isNotEmpty() },
+            hasReimbursement = false,
+            sourceId = null,
+            isUserModified = existing != null,
+            isPrivate = true,
+            createdAtMillis = if (existing != null) existing.createdAtMillis else now,
+            updatedAtMillis = now
+        )
+        val next = (listOf(record) + s.privateTransactions.filterNot { it.id == record.id }).sortedByDescending { it.dateEpochMillis }
+        privateVaultStore.saveVault(PrivateVaultPayload(s.privateAccounts, next))
+        _uiState.update { it.copy(privateTransactions = next) }
+    }
+
+    fun deletePrivateTransaction(id: String) {
+        val s = _uiState.value
+        if (!s.isPrivateUnlocked) return
+        val next = s.privateTransactions.filterNot { it.id == id }
+        privateVaultStore.saveVault(PrivateVaultPayload(s.privateAccounts, next))
+        _uiState.update { it.copy(privateTransactions = next) }
     }
 }

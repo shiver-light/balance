@@ -289,7 +289,7 @@ object BackupEngine {
                     hasReimbursement = it.hasReimbursement,
                     sourceId = it.sourceId,
                     isUserModified = it.isUserModified,
-                    createdAt = isoString(it.createdAtMillis),
+                    createdAt = isoString(it.createdAtMillis ?: it.dateEpochMillis),
                     updatedAt = isoString(it.updatedAtMillis)
                 )
             },
@@ -431,7 +431,7 @@ object BackupEngine {
                         put("hasReimbursement", tx.hasReimbursement)
                         put("sourceId", tx.sourceId ?: JSONObject.NULL)
                         put("isUserModified", tx.isUserModified)
-                        put("createdAt", isoString(tx.createdAtMillis))
+                        put("createdAt", isoString(tx.createdAtMillis ?: tx.dateEpochMillis))
                         put("updatedAt", isoString(tx.updatedAtMillis))
                     })
                 }

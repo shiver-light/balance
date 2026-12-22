@@ -164,6 +164,12 @@ struct CategoryIconView: View {
         case "bonus": return "star"
         case "investment": return "chart.line.uptrend.xyaxis"
         case "reimbursement": return "doc.text"
+        case "wechat": return "message"
+        case "alipay": return "qrcode"
+        case "bankCard": return "creditcard"
+        case "cash": return "banknote"
+        case "wallet": return "wallet.pass"
+        case "transfer": return "arrow.left.arrow.right"
         default: return "square.grid.2x2"
         }
     }

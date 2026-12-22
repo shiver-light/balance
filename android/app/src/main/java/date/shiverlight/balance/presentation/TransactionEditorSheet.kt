@@ -33,6 +33,8 @@ import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -43,8 +45,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -67,6 +71,7 @@ import androidx.compose.ui.unit.sp
 import date.shiverlight.balance.data.DefaultCategories
 import date.shiverlight.balance.designsystem.CategoryIcon
 import date.shiverlight.balance.designsystem.DesignTokens
+import date.shiverlight.balance.domain.AccountRecord
 import date.shiverlight.balance.domain.AmountExpressionEngine
 import date.shiverlight.balance.domain.AmountExpressionStatus
 import date.shiverlight.balance.domain.CategoryRecord
@@ -87,11 +92,13 @@ fun TransactionEditorSheet(
     initialSceneId: String?,
     initialSceneIsAutoApplied: Boolean,
     todayDateKey: String,
+    accounts: List<AccountRecord> = emptyList(),
+    initialAccountId: String = AccountRecord.DEFAULT_MAIN_ID,
     onCreateScene: suspend (String) -> LedgerScene,
     onOpenSceneManagement: () -> Unit,
     onOpenCategoryManagement: (TransactionType, CategoryRecord?) -> Unit,
     onDismiss: () -> Unit,
-    onSave: (TransactionType, Long, String, String?, Long, String?) -> Unit,
+    onSave: (TransactionType, Long, String, String?, Long, String?, String, String?) -> Unit,
     onDelete: ((String) -> Unit)?
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -116,16 +123,36 @@ fun TransactionEditorSheet(
         mutableStateOf(initialSceneIsAutoApplied)
     }
     var selectedMillis by remember {
-        mutableLongStateOf(existingTransaction?.dateEpochMillis ?: DateHelper.epochMillisFromDateKey(initialDateKey))
+        mutableLongStateOf(
+            existingTransaction?.dateEpochMillis
+                ?: if (initialDateKey == todayDateKey) System.currentTimeMillis() else DateHelper.epochMillisFromDateKey(initialDateKey)
+        )
     }
     var remark by remember {
         mutableStateOf(existingTransaction?.remark ?: "")
+    }
+    val activeAccounts = remember(accounts) { accounts.filter { !it.archived } }
+    var selectedAccountId by remember {
+        mutableStateOf(
+            existingTransaction?.accountId
+                ?: activeAccounts.firstOrNull { it.id == initialAccountId }?.id
+                ?: activeAccounts.firstOrNull()?.id
+                ?: AccountRecord.DEFAULT_MAIN_ID
+        )
+    }
+    var selectedToAccountId by remember {
+        mutableStateOf(
+            existingTransaction?.toAccountId
+                ?: activeAccounts.firstOrNull { it.id != selectedAccountId }?.id
+                ?: ""
+        )
     }
 
     var isEditingRemark by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var continuousFeedback by remember { mutableStateOf<String?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
+    var showAccountPicker by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     var showQuickCreateScene by remember { mutableStateOf(false) }
@@ -187,9 +214,17 @@ fun TransactionEditorSheet(
         if (isSubmitting) return
         when (val status = engine.evaluate()) {
             is AmountExpressionStatus.Valid -> {
+                if (DateHelper.isFutureMinute(selectedMillis)) {
+                    errorMessage = "不可选择未来时间"
+                    return
+                }
+                if (selectedType == TransactionType.TRANSFER && (selectedToAccountId.isEmpty() || selectedToAccountId == selectedAccountId)) {
+                    errorMessage = "请选择不同的转入账户"
+                    return
+                }
                 isSubmitting = true
                 val catId = selectedCategoryId ?: DefaultCategories.fallbackCategoryId(selectedType)
-                onSave(selectedType, status.cents, catId, selectedSceneId, selectedMillis, remark)
+                onSave(selectedType, status.cents, catId, selectedSceneId, selectedMillis, remark, selectedAccountId, if (selectedType == TransactionType.TRANSFER) selectedToAccountId else null)
                 if (continuous && !isEditMode) {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     engine.clear()
@@ -271,9 +306,14 @@ fun TransactionEditorSheet(
                     .padding(horizontal = DesignTokens.Spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
             ) {
-                // Expense / Income toggle
+                // Expense / Income / Transfer toggle
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (isOrdinaryType) {
+                    if (isOrdinaryType || selectedType == TransactionType.TRANSFER) {
+                        val types = if (activeAccounts.size >= 2) {
+                            listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
+                        } else {
+                            listOf(TransactionType.EXPENSE, TransactionType.INCOME)
+                        }
                         Row(
                             modifier = Modifier
                                 .background(DesignTokens.Colors.paper, RoundedCornerShape(DesignTokens.Radius.sm))
@@ -281,7 +321,7 @@ fun TransactionEditorSheet(
                                 .padding(3.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            listOf(TransactionType.EXPENSE, TransactionType.INCOME).forEach { type ->
+                            types.forEach { type ->
                                 val active = selectedType == type
                                 Box(
                                     modifier = Modifier
@@ -347,8 +387,48 @@ fun TransactionEditorSheet(
                     }
                 }
 
-                // Category paged 2x4 grid
-                Row(
+                if (selectedType == TransactionType.TRANSFER) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("转出 / 转入账户", style = DesignTokens.Typography.caption, color = DesignTokens.Colors.secondaryText)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            activeAccounts.forEach { acc ->
+                                val active = acc.id == selectedAccountId
+                                Text(
+                                    text = "出: ${acc.name}",
+                                    style = DesignTokens.Typography.caption,
+                                    color = if (active) DesignTokens.Colors.onAccent else DesignTokens.Colors.primaryText,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(DesignTokens.Radius.sm))
+                                        .background(if (active) DesignTokens.Colors.accent else DesignTokens.Colors.surface)
+                                        .clickable {
+                                            selectedAccountId = acc.id
+                                            if (selectedToAccountId == acc.id) {
+                                                selectedToAccountId = activeAccounts.firstOrNull { it.id != acc.id }?.id ?: ""
+                                            }
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            activeAccounts.filter { it.id != selectedAccountId }.forEach { acc ->
+                                val active = acc.id == selectedToAccountId
+                                Text(
+                                    text = "入: ${acc.name}",
+                                    style = DesignTokens.Typography.caption,
+                                    color = if (active) DesignTokens.Colors.onAccent else DesignTokens.Colors.primaryText,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(DesignTokens.Radius.sm))
+                                        .background(if (active) DesignTokens.Colors.accent else DesignTokens.Colors.surface)
+                                        .clickable { selectedToAccountId = acc.id }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // Category paged 2x4 grid
+                    Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -442,6 +522,8 @@ fun TransactionEditorSheet(
                             )
                         }
                     }
+                }
+
                 }
 
                 // Scene selector
@@ -589,6 +671,36 @@ fun TransactionEditorSheet(
                     }
                 }
 
+                // Lightweight time & account entry row
+                val curAccountName = accounts.firstOrNull { it.id == selectedAccountId }?.name ?: "日常账户"
+                val timeBadge = DateHelper.formatEditorTimeBadge(
+                    selectedMillis,
+                    DateHelper.dateKey(selectedMillis),
+                    todayDateKey
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { isEditingRemark = false; showDatePicker = true }
+                    ) {
+                        Icon(Icons.Outlined.Schedule, contentDescription = "交易时间", tint = DesignTokens.Colors.secondaryText, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(timeBadge, style = DesignTokens.Typography.captionAmount, color = DesignTokens.Colors.primaryText)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { isEditingRemark = false; showAccountPicker = true }
+                    ) {
+                        Icon(Icons.Outlined.AccountBalanceWallet, contentDescription = "账户", tint = DesignTokens.Colors.secondaryText, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(curAccountName, style = DesignTokens.Typography.caption, color = DesignTokens.Colors.primaryText)
+                    }
+                }
+
                 errorMessage?.let { msg ->
                     Text(text = msg, color = DesignTokens.Colors.expense, style = DesignTokens.Typography.caption)
                 }
@@ -643,21 +755,62 @@ fun TransactionEditorSheet(
         }
     }
 
+    if (showAccountPicker) {
+        AlertDialog(
+            onDismissRequest = { showAccountPicker = false },
+            containerColor = DesignTokens.Colors.surface,
+            title = { Text("选择账户") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    activeAccounts.forEach { acc ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    selectedAccountId = acc.id
+                                    if (selectedToAccountId == acc.id) {
+                                        selectedToAccountId = activeAccounts.firstOrNull { it.id != acc.id }?.id ?: ""
+                                    }
+                                    showAccountPicker = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(acc.name, style = DesignTokens.Typography.body, modifier = Modifier.weight(1f))
+                            if (acc.id == selectedAccountId) {
+                                Icon(Icons.Outlined.Check, contentDescription = null, tint = DesignTokens.Colors.accent, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAccountPicker = false }) { Text("关闭") } }
+        )
+    }
+
     if (showDatePicker) {
+        val zone = java.time.ZoneId.systemDefault()
+        val initLdt = java.time.Instant.ofEpochMilli(selectedMillis).atZone(zone).toLocalDateTime()
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = selectedMillis)
+        val timeState = rememberTimePickerState(initialHour = initLdt.hour, initialMinute = initLdt.minute, is24Hour = true)
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
             confirmButton = {
                 TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { utcMillis ->
-                        val pickedKey = DateHelper.dateKey(utcMillis, java.time.ZoneOffset.UTC)
-                        selectedMillis = DateHelper.epochMillisFromDateKey(pickedKey)
+                    val pickedKey = pickerState.selectedDateMillis?.let { DateHelper.dateKey(it, java.time.ZoneOffset.UTC) }
+                        ?: DateHelper.dateKey(selectedMillis)
+                    val candidate = DateHelper.epochMillisFromDateKey(pickedKey, timeState.hour, timeState.minute, zone)
+                    if (DateHelper.isFutureMinute(candidate)) {
+                        errorMessage = "不可选择未来时间"
+                    } else {
+                        selectedMillis = candidate
+                        errorMessage = null
                         if (!isEditMode && pickedKey != todayDateKey && isAutoAppliedScene) {
                             selectedSceneId = null
                             isAutoAppliedScene = false
                         }
+                        showDatePicker = false
                     }
-                    showDatePicker = false
                 }) {
                     Text("确定", color = DesignTokens.Colors.accent)
                 }
@@ -668,7 +821,40 @@ fun TransactionEditorSheet(
                 }
             }
         ) {
-            DatePicker(state = pickerState)
+            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf("现在" to 0, "今天" to 0, "昨天" to -1, "前天" to -2).forEach { (label, offset) ->
+                        Text(
+                            text = label,
+                            style = DesignTokens.Typography.caption,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(DesignTokens.Colors.background)
+                                .clickable {
+                                    val now = System.currentTimeMillis()
+                                    if (label == "现在") {
+                                        selectedMillis = now
+                                        showDatePicker = false
+                                    } else {
+                                        val targetDate = java.time.LocalDate.now(zone).plusDays(offset.toLong())
+                                        val targetKey = DateHelper.makeDateKey(targetDate.year, targetDate.monthValue, targetDate.dayOfMonth)
+                                        val cand = DateHelper.epochMillisFromDateKey(targetKey, timeState.hour, timeState.minute, zone)
+                                        selectedMillis = minOf(cand, now)
+                                        showDatePicker = false
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                DatePicker(state = pickerState)
+                Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                    TimePicker(state = timeState)
+                }
+            }
         }
     }
 

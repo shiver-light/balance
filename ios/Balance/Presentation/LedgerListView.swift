@@ -5,6 +5,7 @@ struct LedgerListView: View {
     let categoryName: (String) -> String
     let categoryIcon: (String) -> String
     let sceneName: (String?) -> String?
+    var accountName: (TransactionRecord) -> String? = { _ in nil }
     var isMultiSelect: Bool = false
     var selectedIds: Set<String> = []
     let onTapTransaction: (TransactionRecord) -> Void
@@ -29,6 +30,7 @@ struct LedgerListView: View {
                         categoryName: categoryName,
                         categoryIcon: categoryIcon,
                         sceneName: sceneName,
+                        accountName: accountName,
                         showSerratedEdge: index == groups.count - 1,
                         isMultiSelect: isMultiSelect,
                         selectedIds: selectedIds,

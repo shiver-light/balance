@@ -88,6 +88,7 @@ fun LedgerHomeScreen(
     onTapTransaction: (TransactionRecord) -> Unit,
     onDeleteTransaction: (String) -> Unit,
     onOpenSearch: () -> Unit = {},
+    onSetListSortOrder: (date.shiverlight.balance.domain.TransactionSortOrder) -> Unit = {},
     onExecuteBatchCategoryUpdate: suspend (Set<String>, String) -> Int = { _, _ -> 0 },
     onExecuteBatchSceneUpdate: suspend (Set<String>, String?, Boolean) -> Int = { _, _, _ -> 0 },
     onExecuteBatchDelete: suspend (Set<String>) -> Int = { 0 },
@@ -234,6 +235,7 @@ fun LedgerHomeScreen(
                                 transactions = state.selectedDateTransactions,
                                 categoriesById = state.categoriesById,
                                 scenesById = state.scenesById,
+                                accountsById = state.accountsById,
                                 showSerratedEdge = true,
                                 isMultiSelect = isMultiSelect,
                                 selectedIds = selectedIds,
@@ -252,6 +254,25 @@ fun LedgerHomeScreen(
                             )
                         }
                     } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = DesignTokens.Spacing.lg, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val nextOrder = if (state.listSortOrder == date.shiverlight.balance.domain.TransactionSortOrder.OCCURRED_TIME_DESC) {
+                                date.shiverlight.balance.domain.TransactionSortOrder.CREATED_TIME_DESC
+                            } else {
+                                date.shiverlight.balance.domain.TransactionSortOrder.OCCURRED_TIME_DESC
+                            }
+                            Text(
+                                text = "⇅ ${state.listSortOrder.label}",
+                                style = DesignTokens.Typography.caption,
+                                color = DesignTokens.Colors.secondaryText,
+                                modifier = Modifier.clickable { onSetListSortOrder(nextOrder) }
+                            )
+                        }
                         if (state.monthDayGroups.isEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -274,6 +295,7 @@ fun LedgerHomeScreen(
                                         transactions = group.transactions,
                                         categoriesById = state.categoriesById,
                                         scenesById = state.scenesById,
+                                        accountsById = state.accountsById,
                                         showSerratedEdge = index == state.monthDayGroups.lastIndex,
                                         isMultiSelect = isMultiSelect,
                                         selectedIds = selectedIds,
