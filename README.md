@@ -35,3 +35,16 @@ balance/
 
 - **记下花费，留白生活。**
 - 完整文档索引：[`docs/PRD.md`](docs/PRD.md)、[`docs/UI.md`](docs/UI.md)、[`docs/DATA_MODEL.md`](docs/DATA_MODEL.md)、[`docs/BRAND.md`](docs/BRAND.md)、[`docs/ROADMAP.md`](docs/ROADMAP.md)
+
+## 本地安装
+
+在仓库根目录运行 `scripts/install_local.sh`。默认依次构建并安装 iOS、Android 的 Debug 和 Release。iOS 安装到唯一已启动的模拟器；Android 安装到唯一已连接且授权的设备。两种构建使用不同应用 ID，可以同时保留。
+
+```bash
+scripts/install_local.sh
+scripts/install_local.sh --platform ios --configuration debug
+scripts/install_local.sh --platform android --configuration release
+scripts/install_local.sh --platform all --configuration all --ios-udid <模拟器UDID> --android-serial <设备序列号>
+```
+
+`--platform` 可选 `ios`、`android`、`all`，`--configuration` 可选 `debug`、`release`、`all`。Android Release 调用现有签名脚本，需要本机签名文件并交互输入密码。脚本要求 Xcode、Android SDK 与相应设备已就绪；可用 `--help` 查看参数。
