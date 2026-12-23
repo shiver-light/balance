@@ -194,6 +194,10 @@ struct AccountEditorSheet: View {
                     Toggle("设为默认账户", isOn: $isDefault)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(theme.background)
+            .foregroundStyle(theme.primaryText)
+            .tint(theme.accent)
             .navigationTitle(existing == nil ? "新建账户" : "编辑账户")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -652,6 +656,7 @@ struct PrivateSpaceView: View {
 
 private struct PrivateTransactionEditorSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appTheme) private var theme
     let existing: TransactionRecord?
     @Bindable var viewModel: LedgerViewModel
 
@@ -703,9 +708,13 @@ private struct PrivateTransactionEditorSheet: View {
                 TextField("备注（可选）", text: $remark)
 
                 if let errorMsg {
-                    Text(errorMsg).foregroundStyle(.red)
+                    Text(errorMsg).foregroundStyle(theme.destructive)
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(theme.background)
+            .foregroundStyle(theme.primaryText)
+            .tint(theme.accent)
             .navigationTitle(existing == nil ? "私密记账" : "编辑私密账单")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -47,8 +47,33 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.graphics.Color
 
 class BalanceDomainTests {
+    @Test
+    fun themeTextContrast() {
+        fun luminance(color: Color): Double {
+            fun channel(value: Float): Double {
+                val v = value.toDouble()
+                return if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
+        }
+        fun contrast(a: Color, b: Color): Double {
+            val x = luminance(a)
+            val y = luminance(b)
+            return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05)
+        }
+        AppThemeId.entries.forEach { id ->
+            val theme = AppThemePalette.forId(id)
+            listOf(theme.primaryText, theme.secondaryText, theme.tertiaryText).forEach { text ->
+                assertTrue("$id text on surface", contrast(text, theme.surface) >= 4.5)
+            }
+            assertTrue("$id accent", contrast(theme.onAccent, theme.accent) >= 4.5)
+            assertTrue("$id selection", contrast(theme.selectedText, theme.selection) >= 4.5)
+        }
+    }
+
 
     private val validSampleJson = """
         [

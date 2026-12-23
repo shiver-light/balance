@@ -1,10 +1,37 @@
 import CryptoKit
 import XCTest
+import SwiftUI
+import UIKit
 import SwiftData
 @testable import Balance
 
 @MainActor
 final class BalanceTests: XCTestCase {
+
+    func testThemeTextContrast() {
+        func luminance(_ color: Color) -> Double {
+            let ui = UIColor(color)
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            XCTAssertTrue(ui.getRed(&r, green: &g, blue: &b, alpha: &a))
+            func channel(_ value: CGFloat) -> Double {
+                let v = Double(value)
+                return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+        }
+        func contrast(_ a: Color, _ b: Color) -> Double {
+            let x = luminance(a), y = luminance(b)
+            return (max(x, y) + 0.05) / (min(x, y) + 0.05)
+        }
+        for id in AppThemeId.allCases {
+            let theme = AppThemePalette.palette(for: id)
+            for text in [theme.primaryText, theme.secondaryText, theme.tertiaryText] {
+                XCTAssertGreaterThanOrEqual(contrast(text, theme.surface), 4.5, "\(id) text on surface")
+            }
+            XCTAssertGreaterThanOrEqual(contrast(theme.onAccent, theme.accent), 4.5)
+            XCTAssertGreaterThanOrEqual(contrast(theme.selectedText, theme.selection), 4.5)
+        }
+    }
 
     private func makeInMemoryRepository() throws -> (ModelContainer, TransactionRepository) {
         let container = try ModelContainerFactory.create(inMemory: true)

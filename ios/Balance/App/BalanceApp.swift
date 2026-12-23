@@ -19,7 +19,20 @@ struct BalanceApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootTabView(viewModel: viewModel)
+            ThemedRootView(viewModel: viewModel)
         }
+    }
+}
+
+private struct ThemedRootView: View {
+    @Environment(\.colorScheme) private var systemColorScheme
+    @Bindable var viewModel: LedgerViewModel
+
+    var body: some View {
+        let theme = viewModel.resolvedTheme(systemIsDark: systemColorScheme == .dark)
+        RootTabView(viewModel: viewModel)
+            .environment(\.appTheme, theme)
+            .tint(theme.accent)
+            .preferredColorScheme(viewModel.themeMode == .followSystem ? nil : (theme.isDark ? .dark : .light))
     }
 }

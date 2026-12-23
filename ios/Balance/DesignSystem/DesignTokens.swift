@@ -1,18 +1,6 @@
 import SwiftUI
 
 enum DesignTokens {
-    enum Colors {
-        static let background = Color(hex: 0xF8F7F3)
-        static let paper = Color(hex: 0xFFFDF8)
-        static let primaryText = Color(hex: 0x252521)
-        static let secondaryText = Color(hex: 0x76766F)
-        static let divider = Color(hex: 0xDEDCD4)
-        static let accent = Color(hex: 0x28513D)
-        static let income = Color(hex: 0x347456)
-        static let expense = Color(hex: 0xB45449)
-        static let selection = Color(hex: 0xDFE9DF)
-    }
-
     enum Spacing {
         static let xs: CGFloat = 4
         static let sm: CGFloat = 8
@@ -68,7 +56,8 @@ extension Color {
 }
 
 struct ReceiptDashedDivider: View {
-    var color: Color = DesignTokens.Colors.divider
+    @Environment(\.appTheme) private var theme
+    var color: Color? = nil
 
     var body: some View {
         GeometryReader { geometry in
@@ -76,7 +65,7 @@ struct ReceiptDashedDivider: View {
                 path.move(to: CGPoint(x: 0, y: 0.5))
                 path.addLine(to: CGPoint(x: geometry.size.width, y: 0.5))
             }
-            .stroke(color, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            .stroke(color ?? theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .frame(height: 1)
         .accessibilityHidden(true)
@@ -84,8 +73,9 @@ struct ReceiptDashedDivider: View {
 }
 
 struct ReceiptSerratedEdge: View {
-    var fillColor: Color = DesignTokens.Colors.paper
-    var strokeColor: Color = DesignTokens.Colors.divider.opacity(0.6)
+    @Environment(\.appTheme) private var theme
+    var fillColor: Color? = nil
+    var strokeColor: Color? = nil
     var toothWidth: CGFloat = 10
     var toothHeight: CGFloat = 5
 
@@ -105,7 +95,7 @@ struct ReceiptSerratedEdge: View {
                 }
                 path.closeSubpath()
             }
-            .fill(fillColor)
+            .fill(fillColor ?? theme.surface)
             .overlay(
                 Path { path in
                     path.move(to: .zero)
@@ -116,7 +106,7 @@ struct ReceiptSerratedEdge: View {
                         path.addLine(to: CGPoint(x: xEnd, y: 0))
                     }
                 }
-                .stroke(strokeColor, lineWidth: 0.75)
+                .stroke(strokeColor ?? theme.divider.opacity(0.6), lineWidth: 0.75)
             )
         }
         .frame(height: toothHeight)
@@ -125,14 +115,15 @@ struct ReceiptSerratedEdge: View {
 }
 
 struct CategoryIconView: View {
+    @Environment(\.appTheme) private var theme
     let iconKey: String
     var size: CGFloat = 16
-    var color: Color = DesignTokens.Colors.primaryText
+    var color: Color? = nil
 
     var body: some View {
         Image(systemName: Self.sfSymbolName(for: iconKey))
             .font(.system(size: size, weight: .regular))
-            .foregroundStyle(color)
+            .foregroundStyle(color ?? theme.primaryText)
             .frame(width: size + 8, height: size + 8)
     }
 

@@ -31,6 +31,9 @@ import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
@@ -111,7 +114,30 @@ class MainActivity : ComponentActivity() {
                     primary = palette.accent,
                     onPrimary = palette.onAccent,
                     onBackground = palette.primaryText,
-                    onSurface = palette.primaryText
+                    onSurface = palette.primaryText,
+                    secondary = palette.secondaryText,
+                    onSecondary = palette.background,
+                    tertiary = palette.income,
+                    onTertiary = palette.background,
+                    surfaceVariant = palette.elevatedSurface,
+                    onSurfaceVariant = palette.secondaryText,
+                    surfaceTint = palette.accent,
+                    outline = palette.divider,
+                    outlineVariant = palette.divider,
+                    error = palette.destructive,
+                    onError = palette.background,
+                    errorContainer = palette.selection,
+                    onErrorContainer = palette.destructive,
+                    primaryContainer = palette.selection,
+                    onPrimaryContainer = palette.selectedText,
+                    secondaryContainer = palette.selection,
+                    onSecondaryContainer = palette.selectedText,
+                    tertiaryContainer = palette.selection,
+                    onTertiaryContainer = palette.selectedText,
+                    inverseSurface = palette.primaryText,
+                    inverseOnSurface = palette.background,
+                    inversePrimary = palette.accent,
+                    scrim = palette.background
                 )
             } else {
                 lightColorScheme(
@@ -120,13 +146,38 @@ class MainActivity : ComponentActivity() {
                     primary = palette.accent,
                     onPrimary = palette.onAccent,
                     onBackground = palette.primaryText,
-                    onSurface = palette.primaryText
+                    onSurface = palette.primaryText,
+                    secondary = palette.secondaryText,
+                    onSecondary = palette.background,
+                    tertiary = palette.income,
+                    onTertiary = palette.background,
+                    surfaceVariant = palette.elevatedSurface,
+                    onSurfaceVariant = palette.secondaryText,
+                    surfaceTint = palette.accent,
+                    outline = palette.divider,
+                    outlineVariant = palette.divider,
+                    error = palette.destructive,
+                    onError = palette.background,
+                    errorContainer = palette.selection,
+                    onErrorContainer = palette.destructive,
+                    primaryContainer = palette.selection,
+                    onPrimaryContainer = palette.selectedText,
+                    secondaryContainer = palette.selection,
+                    onSecondaryContainer = palette.selectedText,
+                    tertiaryContainer = palette.selection,
+                    onTertiaryContainer = palette.selectedText,
+                    inverseSurface = palette.primaryText,
+                    inverseOnSurface = palette.background,
+                    inversePrimary = palette.accent,
+                    scrim = palette.background
                 )
             }
 
             ProvideBalanceTheme(palette = palette) {
                 MaterialTheme(colorScheme = colorScheme) {
-                    BalanceRootScreen(viewModel = viewModel)
+                    CompositionLocalProvider(LocalContentColor provides palette.primaryText) {
+                        BalanceRootScreen(viewModel = viewModel)
+                    }
                 }
             }
         }

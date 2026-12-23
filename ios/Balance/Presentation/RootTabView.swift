@@ -8,7 +8,7 @@ enum RootTab {
 struct RootTabView: View {
     @Bindable var viewModel: LedgerViewModel
 
-    @Environment(\.colorScheme) private var systemColorScheme
+    @Environment(\.appTheme) private var theme
     @State private var selectedTab: RootTab = .ledger
     @State private var showEditor = false
     @State private var editingTransaction: TransactionRecord?
@@ -21,8 +21,6 @@ struct RootTabView: View {
     @State private var categoryMgmtInitialEdit: CategoryRecord? = nil
 
     var body: some View {
-        let theme = viewModel.resolvedTheme(systemIsDark: systemColorScheme == .dark)
-
         ZStack(alignment: .bottom) {
             Group {
                 switch selectedTab {
@@ -66,8 +64,6 @@ struct RootTabView: View {
 
             bottomNavigationBar(theme: theme)
         }
-        .environment(\.appTheme, theme)
-        .preferredColorScheme(theme.isDark ? .dark : .light)
         .sheet(isPresented: $showEditor) {
             let initial = viewModel.initialSceneForEditor(
                 existing: editingTransaction,
@@ -138,8 +134,6 @@ struct RootTabView: View {
                 editingTransaction = tx
                 showEditor = true
             }
-            .environment(\.appTheme, theme)
-            .preferredColorScheme(theme.isDark ? .dark : .light)
         }
         .sheet(isPresented: $showSceneManagement) {
             NavigationStack {
@@ -147,7 +141,7 @@ struct RootTabView: View {
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
                             Button("完成") { showSceneManagement = false }
-                                .foregroundStyle(DesignTokens.Colors.accent)
+                                .foregroundStyle(theme.accent)
                         }
                     }
             }
@@ -162,7 +156,7 @@ struct RootTabView: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("完成") { showCategoryManagement = false }
-                            .foregroundStyle(DesignTokens.Colors.accent)
+                            .foregroundStyle(theme.accent)
                     }
                 }
             }
