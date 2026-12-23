@@ -42,7 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.activity.compose.BackHandler
+import android.util.Log
 import date.shiverlight.balance.designsystem.DesignTokens
 import date.shiverlight.balance.domain.BackupEngine
 import date.shiverlight.balance.domain.BackupImportPreview
@@ -91,6 +92,8 @@ fun DataManagementDialog(
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var errorBanner by remember { mutableStateOf<String?>(null) }
     var isBusy by remember { mutableStateOf(false) }
+    var pickerInFlight by remember { mutableStateOf(false) }
+    BackHandler(enabled = !pickerInFlight, onBack = onDismiss)
 
     var showBackupNotice by remember { mutableStateOf(false) }
     var pendingWriteBytes by remember { mutableStateOf<ByteArray?>(null) }
@@ -160,6 +163,8 @@ fun DataManagementDialog(
     val openImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        pickerInFlight = false
+        Log.d("BalanceFilePicker", if (uri == null) "OpenDocument cancelled" else "OpenDocument result received")
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             isBusy = true
@@ -175,6 +180,19 @@ fun DataManagementDialog(
             } finally {
                 isBusy = false
             }
+        }
+    }
+
+    fun launchImportPicker() {
+        if (isBusy || pickerInFlight) return
+        pickerInFlight = true
+        Log.d("BalanceFilePicker", "OpenDocument launch from data management")
+        try {
+            openImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+        } catch (error: RuntimeException) {
+            pickerInFlight = false
+            Log.e("BalanceFilePicker", "OpenDocument launch failed", error)
+            errorBanner = "无法打开系统文件选择器"
         }
     }
 
@@ -202,8 +220,7 @@ fun DataManagementDialog(
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(ms))
     }
 
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
+    Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(DesignTokens.Colors.background)
@@ -259,7 +276,7 @@ fun DataManagementDialog(
                     }
                     HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
                     DataActionRow("从备份恢复", "自动识别完整备份或账单文件并预览") {
-                        if (!isBusy) openImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        launchImportPicker()
                     }
                     HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
                     DataActionRow("查看备份信息", "本机保护性备份：${onListProtectiveBackups().size} 份") {
@@ -270,7 +287,7 @@ fun DataManagementDialog(
                 DataSectionHeader("03", "导入与导出", "TRANSFER")
                 DataGroupCard {
                     DataActionRow("导入历史账单", "支持历史 JSON / TXT、通用账单与完整备份") {
-                        if (!isBusy) openImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        launchImportPicker()
                     }
                     HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
                     DataActionRow("导出 JSON", "通用账单格式 (balance.transactions)") {
@@ -303,7 +320,6 @@ fun DataManagementDialog(
                 Spacer(modifier = Modifier.height(24.dp))
             }
         }
-    }
 
     if (showBackupNotice) {
         AlertDialog(

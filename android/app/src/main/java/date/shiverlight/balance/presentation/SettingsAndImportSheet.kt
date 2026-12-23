@@ -126,7 +126,7 @@ fun SettingsAndImportSheet(
             SettingsGroupContainer {
                 SettingsNavRow("主题", if (state.themeMode == ThemeMode.FOLLOW_SYSTEM) "跟随系统 · ${resolvedPalette.id.displayName}" else resolvedPalette.id.displayName) { showThemePicker = true }
                 HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsNavRow("数据管理", "${state.allTransactions.size} 笔") { onDismiss(); onOpenDataManagement() }
+                SettingsNavRow("数据管理", "${state.allTransactions.size} 笔") { onOpenDataManagement() }
                 HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
                 SettingsNavRow("关于余白", "v$versionName") { showAboutDialog = true }
             }

@@ -392,7 +392,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
         )
     }
 
-    if (showSettings) {
+    if (showSettings && !showDataManagement) {
         SettingsAndImportSheet(
             state = state,
             onSelectManualTheme = viewModel::selectManualTheme,
