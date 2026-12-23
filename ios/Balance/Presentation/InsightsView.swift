@@ -114,10 +114,11 @@ struct InsightsView: View {
             .fullScreenCover(item: $receiptSnapshot) { snap in
                 ReceiptPreviewView(
                     snapshot: snap,
-                    defaultPrivacyMode: viewModel.receiptPrivacyMode,
+                    defaultPrivacyMode: .expenseOnly,
                     printAnimationEnabled: viewModel.receiptPrintAnimationEnabled,
                     tearEnabled: viewModel.receiptTearEnabled,
-                    hapticsEnabled: viewModel.hapticsEnabled
+                    hapticsEnabled: viewModel.hapticsEnabled,
+                    onPaperStyleChange: { viewModel.receiptPaperStyle = $0 }
                 )
             }
         }

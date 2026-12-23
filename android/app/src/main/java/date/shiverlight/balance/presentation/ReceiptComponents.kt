@@ -387,6 +387,7 @@ fun ReceiptPreviewDialog(
     printAnimationEnabled: Boolean = true,
     tearEnabled: Boolean = true,
     hapticsEnabled: Boolean = true,
+    onPaperStyleChange: (ReceiptPaperStyle) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -861,7 +862,7 @@ fun ReceiptPreviewDialog(
                                 .weight(1f)
                                 .clickable {
                                     paperStyle = style
-                                    ReceiptPreferences.savePaperStyle(context, style)
+                                    onPaperStyleChange(style)
                                     invalidateCache(stricter = false)
                                 }
                         ) {

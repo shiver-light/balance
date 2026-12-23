@@ -97,6 +97,7 @@ import kotlin.math.abs
 fun SearchDialog(
     state: LedgerUiState,
     onRecordSearchKeyword: (String) -> Unit,
+    onSetSearchHistoryEnabled: (Boolean) -> Unit,
     onDeleteRecentSearch: (String) -> Unit,
     onClearRecentSearches: () -> Unit,
     onEditTransaction: (TransactionRecord) -> Unit,
@@ -333,7 +334,12 @@ fun SearchDialog(
                             }
                         }
 
-                        if (state.searchHistoryEnabled && state.recentSearches.isNotEmpty()) {
+                        if (query.keyword.isBlank() && !state.searchHistoryEnabled) {
+                            Text("重新开启搜索历史", style = DesignTokens.Typography.caption,
+                                color = DesignTokens.Colors.accent,
+                                modifier = Modifier.clickable { onSetSearchHistoryEnabled(true) })
+                        }
+                        if (query.keyword.isBlank() && state.searchHistoryEnabled && state.recentSearches.isNotEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("最近搜索", style = DesignTokens.Typography.caption, modifier = Modifier.weight(1f))
                                 Text("清空", style = DesignTokens.Typography.caption, color = DesignTokens.Colors.accent, modifier = Modifier.clickable { onClearRecentSearches() })

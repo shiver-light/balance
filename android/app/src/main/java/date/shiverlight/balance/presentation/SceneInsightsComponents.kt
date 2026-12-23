@@ -65,6 +65,7 @@ import date.shiverlight.balance.domain.AmountParser
 import date.shiverlight.balance.domain.CategoryDetailSummary
 import date.shiverlight.balance.domain.DateHelper
 import date.shiverlight.balance.domain.LedgerScene
+import date.shiverlight.balance.domain.ReceiptPaperStyle
 import date.shiverlight.balance.domain.ReceiptSnapshot
 import date.shiverlight.balance.domain.ReceiptSnapshotBuilder
 import date.shiverlight.balance.domain.SceneComparisonSummary
@@ -367,6 +368,7 @@ fun SceneDetailSheet(
     printAnimationEnabled: Boolean = true,
     tearEnabled: Boolean = true,
     hapticsEnabled: Boolean = true,
+    onPaperStyleChange: (ReceiptPaperStyle) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -664,6 +666,7 @@ fun SceneDetailSheet(
         ReceiptPreviewDialog(
             snapshot = snap,
             defaultPrivacyMode = defaultPrivacyMode,
+            onPaperStyleChange = onPaperStyleChange,
             printAnimationEnabled = printAnimationEnabled,
             tearEnabled = tearEnabled,
             hapticsEnabled = hapticsEnabled,

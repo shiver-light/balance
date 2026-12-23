@@ -212,12 +212,8 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
     private fun createInitialState(): LedgerUiState {
         val today = DateHelper.todayDateKey()
         val ym = DateHelper.yearMonth(today) ?: (2026 to 1)
-        val defaultView = DefaultLedgerView.fromRaw(prefs.getString(defaultLedgerViewPrefKey, null))
-        val initialViewMode = when (defaultView) {
-            DefaultLedgerView.REMEMBER_LAST -> LedgerViewMode.fromRaw(prefs.getString(viewModePrefKey, null))
-            DefaultLedgerView.CALENDAR -> LedgerViewMode.CALENDAR
-            DefaultLedgerView.LIST -> LedgerViewMode.LIST
-        }
+        val defaultView = DefaultLedgerView.REMEMBER_LAST
+        val initialViewMode = LedgerViewMode.fromRaw(prefs.getString(viewModePrefKey, null))
         val savedDisplayName = prefs.getString(displayModePrefKey, null)
         val savedDisplay = CalendarDisplayMode.entries.firstOrNull { it.name == savedDisplayName }
             ?: CalendarDisplayMode.BOTH
@@ -226,17 +222,17 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
         val selectedTheme = AppThemeId.fromRaw(prefs.getString(selectedThemePrefKey, null))
         val showLunar = prefs.getBoolean(showLunarPrefKey, false)
         val haptics = prefs.getBoolean(hapticsPrefKey, true)
-        val sound = prefs.getBoolean(soundPrefKey, false)
+        val sound = false
         val paperStyleRaw = receiptPrefs.getString("paper_style", null)
         val paperStyle = ReceiptPaperStyle.entries.firstOrNull { it.name == paperStyleRaw } ?: ReceiptPaperStyle.ORIGINAL
         val exportBgRaw = receiptPrefs.getString("export_background", null)
         val exportBg = ReceiptExportBackground.entries.firstOrNull { it.name == exportBgRaw } ?: ReceiptExportBackground.WITH_BACKGROUND
         val privacyRaw = prefs.getString(receiptPrivacyPrefKey, null)
-        val privacyMode = ReceiptPrivacyMode.entries.firstOrNull { it.name == privacyRaw } ?: ReceiptPrivacyMode.EXPENSE_ONLY
+        val privacyMode = ReceiptPrivacyMode.EXPENSE_ONLY
         val printAnim = prefs.getBoolean(receiptPrintAnimPrefKey, true)
-        val tearEnabled = prefs.getBoolean(receiptTearPrefKey, true)
+        val tearEnabled = true
         val lastBackupIso = prefs.getString(lastBackupAtPrefKey, null)
-        val searchHistEnabled = prefs.getBoolean(searchHistoryEnabledPrefKey, false)
+        val searchHistEnabled = prefs.getBoolean(searchHistoryEnabledPrefKey, true)
         val recentRaw = prefs.getString(recentSearchesPrefKey, null)
         val recentList = if (recentRaw.isNullOrEmpty()) emptyList() else recentRaw.split("\n").filter { it.isNotEmpty() }
 
@@ -925,7 +921,7 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
             hapticsEnabled = s.hapticsEnabled,
             soundEnabled = s.soundEnabled,
             activeSceneId = s.activeSceneId,
-            receiptPaperStyle = s.receiptPaperStyle.name.lowercase(),
+            receiptPaperStyle = (receiptPrefs.getString("paper_style", null) ?: ReceiptPaperStyle.ORIGINAL.name).lowercase(),
             receiptPrivacyMode = s.receiptPrivacyMode.name.lowercase(),
             receiptPrintAnimationEnabled = s.receiptPrintAnimationEnabled,
             receiptTearEnabled = s.receiptTearEnabled,
@@ -945,30 +941,16 @@ class LedgerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(selectedTheme = id) }
             }
         }
-        p.defaultLedgerView?.let { raw ->
-            val dv = when {
-                raw.equals("calendar", true) -> DefaultLedgerView.CALENDAR
-                raw.equals("list", true) -> DefaultLedgerView.LIST
-                else -> DefaultLedgerView.REMEMBER_LAST
-            }
-            setDefaultLedgerView(dv)
-        }
+        setDefaultLedgerView(DefaultLedgerView.REMEMBER_LAST)
         p.showLunarCalendar?.let { setShowLunarCalendar(it) }
         p.hapticsEnabled?.let { setHapticsEnabled(it) }
-        p.soundEnabled?.let { setSoundEnabled(it) }
+        setSoundEnabled(false)
         p.receiptPaperStyle?.let { raw ->
             ReceiptPaperStyle.entries.firstOrNull { it.name.equals(raw, true) }?.let { setReceiptPaperStyle(it) }
         }
-        p.receiptPrivacyMode?.let { raw ->
-            val pm = when {
-                raw.equals("full", true) -> ReceiptPrivacyMode.FULL
-                raw.equals("ratioOnly", true) || raw.equals("ratio_only", true) -> ReceiptPrivacyMode.RATIO_ONLY
-                else -> ReceiptPrivacyMode.EXPENSE_ONLY
-            }
-            setReceiptPrivacyMode(pm)
-        }
+        setReceiptPrivacyMode(ReceiptPrivacyMode.EXPENSE_ONLY)
         p.receiptPrintAnimationEnabled?.let { setReceiptPrintAnimationEnabled(it) }
-        p.receiptTearEnabled?.let { setReceiptTearEnabled(it) }
+        setReceiptTearEnabled(true)
         p.receiptExportBackground?.let { raw ->
             val bg = if (raw.equals("transparent", true)) ReceiptExportBackground.TRANSPARENT else ReceiptExportBackground.WITH_BACKGROUND
             setReceiptExportBackground(bg)

@@ -1,6 +1,8 @@
 package date.shiverlight.balance
 
+import android.app.Application
 import android.content.Context
+import date.shiverlight.balance.presentation.LedgerViewModel
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import date.shiverlight.balance.data.BalanceDatabase
@@ -23,6 +25,31 @@ import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 class BalanceUnitTests {
+
+    @Test
+    fun searchHistoryDefaultsAndPersistence() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = app.getSharedPreferences("balance_prefs", Context.MODE_PRIVATE)
+        prefs.edit().remove("prefs_search_history_enabled").remove("prefs_recent_searches").commit()
+        try {
+            val first = LedgerViewModel(app)
+            assertTrue(first.uiState.value.searchHistoryEnabled)
+            first.recordSearchKeyword("  咖啡   牛奶  ")
+            first.recordSearchKeyword("咖啡 牛奶")
+            assertEquals(listOf("咖啡 牛奶"), first.uiState.value.recentSearches)
+            first.clearRecentSearches()
+            assertTrue(first.uiState.value.searchHistoryEnabled)
+            assertTrue(first.uiState.value.recentSearches.isEmpty())
+            first.setSearchHistoryEnabled(false)
+            val second = LedgerViewModel(app)
+            assertFalse(second.uiState.value.searchHistoryEnabled)
+            second.setSearchHistoryEnabled(true)
+            second.recordSearchKeyword("面包")
+            assertEquals(listOf("面包"), LedgerViewModel(app).uiState.value.recentSearches)
+        } finally {
+            prefs.edit().remove("prefs_search_history_enabled").remove("prefs_recent_searches").commit()
+        }
+    }
 
     private fun makeInMemoryDb(): BalanceDatabase {
         val context = ApplicationProvider.getApplicationContext<Context>()

@@ -31,3 +31,5 @@
   - iOS 使用 `PHPhotoLibrary` `.addOnly` 权限（`NSPhotoLibraryAddUsageDescription`）与 `UIActivityViewController`；Android 使用 `MediaStore`（`Pictures/Balance`，API 28 及以下按需申请 `WRITE_EXTERNAL_STORAGE`）与 `FileProvider` `ACTION_SEND`。
   - 默认导出文件名仅含类型与日期（如 `Balance_2026_11.png`、`Balance_2026_Annual.png`、`Balance_Scene_20261221.png`），不含姓名、金额、备注或敏感场景名。
   - 切换隐私模式、纸张样式或导出背景立即失效已有导出缓存；若切换至更严格隐私模式，正在进行的异步导出结果会被丢弃。
+
+纸张样式只在预览中选择并自动记忆；隐私模式每次新建预览默认「仅支出」，预览内更改不持久化。打印动效默认开启且遵循系统减少动态效果，旧用户已关闭打印动效的偏好继续保留。

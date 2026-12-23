@@ -339,7 +339,13 @@ struct SearchView: View {
                     }
                 }
 
-                if viewModel.searchHistoryEnabled && !viewModel.recentSearches.isEmpty {
+                if query.keyword.isEmpty && !viewModel.searchHistoryEnabled {
+                    Button("重新开启搜索历史") { viewModel.searchHistoryEnabled = true }
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundStyle(theme.accent)
+                }
+
+                if query.keyword.isEmpty && viewModel.searchHistoryEnabled && !viewModel.recentSearches.isEmpty {
                     VStack(alignment: .leading, spacing: DesignTokens.Spacing.sm) {
                         HStack {
                             Text("最近搜索")

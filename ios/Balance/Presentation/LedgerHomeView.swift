@@ -528,6 +528,16 @@ struct LedgerHomeView: View {
             }
 
             Button {
+                viewModel.showLunarCalendar.toggle()
+            } label: {
+                Text("农历")
+                    .font(.system(size: 11))
+                    .foregroundStyle(viewModel.showLunarCalendar ? theme.accent : theme.secondaryText)
+                    .frame(width: 34, height: 30)
+            }
+            .accessibilityLabel(viewModel.showLunarCalendar ? "关闭农历" : "显示农历")
+
+            Button {
                 showSceneFilterSheet = true
             } label: {
                 Image(systemName: viewModel.sceneFilter == .all ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")

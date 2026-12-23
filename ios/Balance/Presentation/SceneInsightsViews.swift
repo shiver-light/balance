@@ -390,10 +390,11 @@ struct SceneDetailView: View {
         .fullScreenCover(item: $sceneReceiptSnapshot) { snap in
             ReceiptPreviewView(
                 snapshot: snap,
-                defaultPrivacyMode: viewModel.receiptPrivacyMode,
+                defaultPrivacyMode: .expenseOnly,
                 printAnimationEnabled: viewModel.receiptPrintAnimationEnabled,
                 tearEnabled: viewModel.receiptTearEnabled,
-                hapticsEnabled: viewModel.hapticsEnabled
+                hapticsEnabled: viewModel.hapticsEnabled,
+                    onPaperStyleChange: { viewModel.receiptPaperStyle = $0 }
             )
         }
     }

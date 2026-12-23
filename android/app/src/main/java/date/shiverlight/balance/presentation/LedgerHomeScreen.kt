@@ -85,6 +85,7 @@ fun LedgerHomeScreen(
     onSelectDay: (Int) -> Unit,
     onLongPressDay: (Int) -> Unit,
     onSelectDisplayMode: (CalendarDisplayMode) -> Unit,
+    onSetShowLunarCalendar: (Boolean) -> Unit,
     onTapTransaction: (TransactionRecord) -> Unit,
     onDeleteTransaction: (String) -> Unit,
     onOpenSearch: () -> Unit = {},
@@ -220,6 +221,8 @@ fun LedgerHomeScreen(
                                     selected = state.calendarDisplayMode,
                                     isFilterActive = state.sceneFilter != SceneFilter.All,
                                     onSelect = onSelectDisplayMode,
+                                    showLunarCalendar = state.showLunarCalendar,
+                                    onToggleLunar = { onSetShowLunarCalendar(!state.showLunarCalendar) },
                                     onClickFilter = { showSceneFilterSheet = true },
                                     modifier = Modifier.padding(horizontal = DesignTokens.Spacing.sm)
                                 )
@@ -670,6 +673,8 @@ private fun DisplayModeTextTabs(
     selected: CalendarDisplayMode,
     isFilterActive: Boolean,
     onSelect: (CalendarDisplayMode) -> Unit,
+    showLunarCalendar: Boolean,
+    onToggleLunar: () -> Unit,
     onClickFilter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -701,6 +706,10 @@ private fun DisplayModeTextTabs(
                 )
             }
         }
+
+        Text("农历", fontSize = 11.sp,
+            color = if (showLunarCalendar) DesignTokens.Colors.accent else DesignTokens.Colors.secondaryText,
+            modifier = Modifier.clickable(onClick = onToggleLunar).padding(horizontal = 4.dp, vertical = 8.dp))
 
         IconButton(
             onClick = onClickFilter,

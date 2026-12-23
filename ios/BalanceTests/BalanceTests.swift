@@ -1245,19 +1245,20 @@ final class BalanceTests: XCTestCase {
         vm1.receiptPrintAnimationEnabled = false
         vm1.receiptTearEnabled = false
         vm1.defaultLedgerView = .list
+        vm1.viewMode = .list
 
         let vm2 = LedgerViewModel(repository: repo, userDefaults: defaults)
         XCTAssertEqual(vm2.themeMode, .manual)
         XCTAssertEqual(vm2.selectedTheme, .ink)
-        XCTAssertEqual(vm2.defaultLedgerView, .list)
-        XCTAssertEqual(vm2.viewMode, .list) // cold start honors defaultLedgerView == .list
+        XCTAssertEqual(vm2.defaultLedgerView, .rememberLast)
+        XCTAssertEqual(vm2.viewMode, .list) // cold start remembers the last visible view
         XCTAssertTrue(vm2.showLunarCalendar)
         XCTAssertFalse(vm2.hapticsEnabled)
-        XCTAssertTrue(vm2.soundEnabled)
+        XCTAssertFalse(vm2.soundEnabled)
         XCTAssertEqual(vm2.receiptPaperStyle, .vintage)
-        XCTAssertEqual(vm2.receiptPrivacyMode, .ratioOnly)
+        XCTAssertEqual(vm2.receiptPrivacyMode, .expenseOnly)
         XCTAssertFalse(vm2.receiptPrintAnimationEnabled)
-        XCTAssertFalse(vm2.receiptTearEnabled)
+        XCTAssertTrue(vm2.receiptTearEnabled)
 
         // 4. AppTheme vs ReceiptTheme independence + stats unaffected
         let sampleSnap = ReceiptSnapshotBuilder.fromMonthlySummary(
@@ -1472,14 +1473,25 @@ final class BalanceTests: XCTestCase {
         XCTAssertEqual(qReimb.summary.totalCount, 1)
         XCTAssertEqual(qReimb.summary.reimbursementCents, 8800)
 
-        // 2. Recent search privacy default OFF, max 8 & dedup when ON
-        XCTAssertFalse(vm.searchHistoryEnabled)
+        // 2. Recent search defaults ON, respects explicit OFF, and keeps at most 8 entries
+        XCTAssertTrue(vm.searchHistoryEnabled)
+        vm.recordSearchKeyword("  咖啡  牛奶  ")
+        XCTAssertEqual(vm.recentSearches, ["咖啡 牛奶"])
+        vm.searchHistoryEnabled = false
         vm.recordSearchKeyword("咖啡")
         XCTAssertTrue(vm.recentSearches.isEmpty)
         vm.searchHistoryEnabled = true
         for i in 1...10 { vm.recordSearchKeyword("kw_\(i)") }
         XCTAssertEqual(vm.recentSearches.count, 8)
         XCTAssertEqual(vm.recentSearches.first, "kw_10")
+        vm.recordSearchKeyword("kw_8")
+        XCTAssertEqual(vm.recentSearches.first, "kw_8")
+        vm.deleteRecentSearch("kw_8")
+        XCTAssertFalse(vm.recentSearches.contains("kw_8"))
+        XCTAssertEqual(LedgerViewModel(repository: repo, userDefaults: defaults).recentSearches, vm.recentSearches)
+        vm.clearRecentSearches()
+        XCTAssertTrue(vm.searchHistoryEnabled)
+        XCTAssertTrue(LedgerViewModel(repository: repo, userDefaults: defaults).recentSearches.isEmpty)
 
         // 3. Batch category update + rollback safety + conflict-safe undo
         let coffeeIds = Set(qCoffee.matchedTransactions.map(\.id))

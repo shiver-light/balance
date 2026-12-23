@@ -1,45 +1,22 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct SettingsAndImportView: View {
     @Bindable var viewModel: LedgerViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appTheme) private var theme
-    @Environment(\.colorScheme) private var systemColorScheme
-
-    @State private var showFileImporter = false
-    @State private var previewResult: ImportPreviewResult?
-    @State private var importError: String?
-    @State private var statusMessage: String?
-    @State private var showActiveScenePicker = false
     @State private var showAccounts = false
     @State private var showPrivateSpace = false
 
-    private var appVersionText: String {
-        let ver = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0"
-        let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
-        return "v\(ver) (\(build))"
-    }
-
-    private var themeSummaryText: String {
-        let active = viewModel.resolvedTheme(systemIsDark: systemColorScheme == .dark)
-        switch viewModel.themeMode {
-        case .followSystem:
-            return "跟随系统 · \(active.id.displayName)"
-        case .manual:
-            return active.id.displayName
-        }
+    private var version: String {
+        "v" + (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0")
     }
 
     var body: some View {
         NavigationStack {
             List {
-                // Header
                 Section {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("设置")
-                            .font(DesignTokens.Typography.brandTitle)
-                            .foregroundStyle(theme.primaryText)
+                        Text("设置").font(DesignTokens.Typography.brandTitle).foregroundStyle(theme.primaryText)
                         Text("P R E F E R E N C E S")
                             .font(DesignTokens.Typography.brandSubtitle)
                             .tracking(3)
@@ -49,296 +26,50 @@ struct SettingsAndImportView: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                 }
-
-                // 01 外观 APPEARANCE
                 Section {
-                    NavigationLink {
-                        ThemePickerView(viewModel: viewModel)
-                    } label: {
-                        settingsNavRow(title: "主题", value: themeSummaryText)
+                    Button { showAccounts = true } label: {
+                        settingsNavRow("账户管理", "\(viewModel.activeAccounts.count)")
                     }
                     .listRowBackground(theme.surface)
-
-                    Toggle("显示农历", isOn: $viewModel.showLunarCalendar)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.primaryText)
-                        .listRowBackground(theme.surface)
-
-                    Picker("默认账本视图", selection: $viewModel.defaultLedgerView) {
-                        ForEach(DefaultLedgerView.allCases) { item in
-                            Text(item.displayName).tag(item)
-                        }
-                    }
-                    .foregroundStyle(theme.primaryText)
-                    .tint(theme.secondaryText)
-                    .listRowBackground(theme.surface)
-                } header: {
-                    numberedSectionHeader(number: "01", cn: "外观", en: "APPEARANCE")
-                }
-
-                // 02 记账 BOOKKEEPING
-                Section {
-                    NavigationLink {
-                        CategoryManagementView(viewModel: viewModel)
-                    } label: {
-                        settingsNavRow(
-                            title: "分类管理",
-                            value: "\(viewModel.activeCategories(for: .expense).count + viewModel.activeCategories(for: .income).count)"
-                        )
+                    NavigationLink { CategoryManagementView(viewModel: viewModel) } label: {
+                        settingsNavRow("分类管理", "\(viewModel.activeCategories(for: .expense).count + viewModel.activeCategories(for: .income).count)")
                     }
                     .listRowBackground(theme.surface)
-
-                    Button {
-                        showAccounts = true
-                    } label: {
-                        settingsNavRow(
-                            title: "账户管理",
-                            value: "\(viewModel.activeAccounts.count)"
-                        )
+                    NavigationLink { SceneManagementView(viewModel: viewModel) } label: {
+                        settingsNavRow("场景管理", "\(viewModel.activeScenes.count)")
                     }
                     .listRowBackground(theme.surface)
-
                     if !viewModel.hidePrivateEntry {
-                        Button {
-                            showPrivateSpace = true
-                        } label: {
-                            settingsNavRow(
-                                title: "私密空间",
-                                value: ""
-                            )
+                        Button { showPrivateSpace = true } label: {
+                            settingsNavRow("私密空间", "")
                         }
                         .listRowBackground(theme.surface)
                     }
-
-                    NavigationLink {
-                        SceneManagementView(viewModel: viewModel)
-                    } label: {
-                        settingsNavRow(
-                            title: "场景管理",
-                            value: viewModel.activeScenes.isEmpty ? "未创建" : "\(viewModel.activeScenes.count)"
-                        )
-                    }
-                    .listRowBackground(theme.surface)
-
-                    Button {
-                        showActiveScenePicker = true
-                    } label: {
-                        settingsNavRow(
-                            title: "当前场景",
-                            value: viewModel.activeScene?.name ?? "不设置"
-                        )
-                    }
-                    .listRowBackground(theme.surface)
-
-                    Toggle("触觉反馈", isOn: $viewModel.hapticsEnabled)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.primaryText)
-                        .listRowBackground(theme.surface)
-
-                    Toggle("音效", isOn: $viewModel.soundEnabled)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.primaryText)
-                        .listRowBackground(theme.surface)
-
-                    Toggle("保存最近搜索", isOn: $viewModel.searchHistoryEnabled)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.primaryText)
-                        .listRowBackground(theme.surface)
                 } header: {
-                    numberedSectionHeader(number: "02", cn: "记账", en: "BOOKKEEPING")
+                    numberedSectionHeader("01", "账本", "LEDGER")
                 }
-
-                // 03 小票 RECEIPT
                 Section {
-                    Picker("默认纸张", selection: $viewModel.receiptPaperStyle) {
-                        ForEach(ReceiptPaperStyle.allCases) { style in
-                            Text(style.displayName).tag(style)
-                        }
-                    }
-                    .foregroundStyle(theme.primaryText)
-                    .tint(theme.secondaryText)
-                    .listRowBackground(theme.surface)
-
-                    Picker("默认隐私模式", selection: $viewModel.receiptPrivacyMode) {
-                        ForEach(ReceiptPrivacyMode.allCases) { mode in
-                            Text(mode.rawValue).tag(mode)
-                        }
-                    }
-                    .foregroundStyle(theme.primaryText)
-                    .tint(theme.secondaryText)
-                    .listRowBackground(theme.surface)
-
-                    Toggle("打印动效", isOn: $viewModel.receiptPrintAnimationEnabled)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.primaryText)
-                        .listRowBackground(theme.surface)
-
-                    Toggle("撕纸交互", isOn: $viewModel.receiptTearEnabled)
-                        .tint(theme.accent)
-                        .foregroundStyle(theme.primaryText)
-                        .listRowBackground(theme.surface)
-                } header: {
-                    numberedSectionHeader(number: "03", cn: "小票", en: "RECEIPT")
-                }
-
-                // 04 数据 DATA
-                Section {
-                    NavigationLink {
-                        DataManagementView(viewModel: viewModel)
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("数据管理")
-                                    .foregroundStyle(theme.primaryText)
-                                Text("完整备份、恢复、JSON/CSV 导出与完整性检查")
-                                    .font(DesignTokens.Typography.caption)
-                                    .foregroundStyle(theme.secondaryText)
-                            }
-                            Spacer()
-                            Text("\(viewModel.allTransactions.count) 笔")
-                                .font(DesignTokens.Typography.captionAmount)
-                                .foregroundStyle(theme.secondaryText)
-                        }
+                    NavigationLink { ThemePickerView(viewModel: viewModel) } label: {
+                        settingsNavRow("主题", viewModel.themeMode == .followSystem ? "跟随系统 · \(theme.id.displayName)" : theme.id.displayName)
                     }
                     .listRowBackground(theme.surface)
-
-                    Button {
-                        importError = nil
-                        statusMessage = nil
-                        showFileImporter = true
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("导入账单")
-                                    .foregroundStyle(theme.primaryText)
-                                Text("支持 JSON / TXT（UTF-8 / BOM）、去重与预览")
-                                    .font(DesignTokens.Typography.caption)
-                                    .foregroundStyle(theme.secondaryText)
-                            }
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(theme.tertiaryText)
-                        }
+                    NavigationLink { DataManagementView(viewModel: viewModel) } label: {
+                        settingsNavRow("数据管理", "\(viewModel.allTransactions.count) 笔")
+                    }
+                    .listRowBackground(theme.surface)
+                    NavigationLink { AboutBalanceView() } label: {
+                        settingsNavRow("关于余白", version)
                     }
                     .listRowBackground(theme.surface)
                 } header: {
-                    numberedSectionHeader(number: "04", cn: "数据", en: "DATA")
-                }
-
-                if let importError {
-                    Section("导入提示") {
-                        Text(importError)
-                            .font(DesignTokens.Typography.body)
-                            .foregroundStyle(theme.expense)
-                            .listRowBackground(theme.surface)
-                    }
-                }
-
-                if let statusMessage {
-                    Section("导入结果") {
-                        Text(statusMessage)
-                            .font(DesignTokens.Typography.body)
-                            .foregroundStyle(theme.income)
-                            .listRowBackground(theme.surface)
-                    }
-                }
-
-                if let preview = previewResult {
-                    Section("导入预览") {
-                        HStack {
-                            Text("有效记录").foregroundStyle(theme.primaryText)
-                            Spacer()
-                            Text("\(preview.validCount) 笔")
-                                .font(DesignTokens.Typography.bodyAmount)
-                                .foregroundStyle(theme.income)
-                        }
-                        .listRowBackground(theme.surface)
-
-                        HStack {
-                            Text("重复跳过").foregroundStyle(theme.primaryText)
-                            Spacer()
-                            Text("\(preview.duplicateCount) 笔")
-                                .font(DesignTokens.Typography.bodyAmount)
-                                .foregroundStyle(theme.secondaryText)
-                        }
-                        .listRowBackground(theme.surface)
-
-                        HStack {
-                            Text("异常跳过").foregroundStyle(theme.primaryText)
-                            Spacer()
-                            Text("\(preview.errorCount) 笔")
-                                .font(DesignTokens.Typography.bodyAmount)
-                                .foregroundStyle(preview.errorCount > 0 ? theme.expense : theme.secondaryText)
-                        }
-                        .listRowBackground(theme.surface)
-
-                        if preview.validCount > 0 {
-                            Button {
-                                confirmImport(preview)
-                            } label: {
-                                Text("确认导入 \(preview.validCount) 笔记录")
-                                    .fontWeight(.semibold)
-                                    .foregroundStyle(theme.accent)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                            }
-                            .listRowBackground(theme.surface)
-                        }
-                    }
-
-                    if !preview.errors.isEmpty {
-                        Section("异常明细（共 \(preview.errors.count) 条）") {
-                            ForEach(preview.errors) { err in
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("第 \(err.index) 条\(err.key.map { " (\($0))" } ?? "")")
-                                        .font(DesignTokens.Typography.caption)
-                                        .foregroundStyle(theme.primaryText)
-                                    Text(err.reason)
-                                        .font(DesignTokens.Typography.caption)
-                                        .foregroundStyle(theme.expense)
-                                }
-                                .listRowBackground(theme.surface)
-                            }
-                        }
-                    }
-                }
-
-                // 05 关于 ABOUT
-                Section {
-                    NavigationLink {
-                        AboutBalanceView()
-                    } label: {
-                        settingsNavRow(title: "关于余白", value: "")
-                    }
-                    .listRowBackground(theme.surface)
-
-                    NavigationLink {
-                        PrivacyStatementView()
-                    } label: {
-                        settingsNavRow(title: "隐私说明", value: "")
-                    }
-                    .listRowBackground(theme.surface)
-
-                    HStack {
-                        Text("当前版本")
-                            .foregroundStyle(theme.primaryText)
-                        Spacer()
-                        Text(appVersionText)
-                            .font(DesignTokens.Typography.bodyAmount)
-                            .foregroundStyle(theme.secondaryText)
-                    }
-                    .listRowBackground(theme.surface)
-                } header: {
-                    numberedSectionHeader(number: "05", cn: "关于", en: "ABOUT")
+                    numberedSectionHeader("02", "偏好", "PREFERENCES")
                 } footer: {
                     VStack(spacing: 4) {
                         Text("记下花费，留白生活。")
-                            .font(.system(size: 13))
-                            .foregroundStyle(theme.secondaryText)
+                            .font(.system(size: 13)).foregroundStyle(theme.secondaryText)
                         Text("B A L A N C E")
                             .font(.system(size: 9, weight: .medium))
-                            .tracking(3)
-                            .foregroundStyle(theme.tertiaryText)
+                            .tracking(3).foregroundStyle(theme.tertiaryText)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, DesignTokens.Spacing.xl)
@@ -349,103 +80,35 @@ struct SettingsAndImportView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
-                        .foregroundStyle(theme.accent)
+                    Button("完成") { dismiss() }.foregroundStyle(theme.accent)
                 }
-            }
-            .fileImporter(
-                isPresented: $showFileImporter,
-                allowedContentTypes: [.json, .plainText],
-                allowsMultipleSelection: false
-            ) { result in
-                handleFileSelection(result)
-            }
-            .confirmationDialog("当前记账场景", isPresented: $showActiveScenePicker, titleVisibility: .visible) {
-                Button("不设置") { viewModel.setActiveScene(nil) }
-                ForEach(viewModel.activeScenes) { scene in
-                    Button(scene.name) { viewModel.setActiveScene(scene.id) }
-                }
-                Button("取消", role: .cancel) {}
             }
             .sheet(isPresented: $showAccounts) {
-                AccountsView(
-                    viewModel: viewModel,
-                    onOpenPrivateSpace: {
-                        showAccounts = false
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                            showPrivateSpace = true
-                        }
-                    },
-                    onOpenTransfer: {
-                        showAccounts = false
-                    }
-                )
+                AccountsView(viewModel: viewModel, onOpenPrivateSpace: {
+                    showAccounts = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { showPrivateSpace = true }
+                }, onOpenTransfer: { showAccounts = false })
             }
-            .sheet(isPresented: $showPrivateSpace) {
-                PrivateSpaceView(viewModel: viewModel)
-            }
+            .sheet(isPresented: $showPrivateSpace) { PrivateSpaceView(viewModel: viewModel) }
         }
     }
 
-    private func numberedSectionHeader(number: String, cn: String, en: String) -> some View {
+    private func numberedSectionHeader(_ number: String, _ cn: String, _ en: String) -> some View {
         HStack(spacing: 6) {
-            Text(number)
-                .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                .foregroundStyle(theme.accent)
-            Text(cn)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(theme.primaryText)
-            Text(en)
-                .font(.system(size: 10, weight: .regular))
-                .tracking(1.5)
-                .foregroundStyle(theme.tertiaryText)
+            Text(number).font(.system(size: 11, weight: .semibold).monospacedDigit()).foregroundStyle(theme.accent)
+            Text(cn).font(.system(size: 12, weight: .medium)).foregroundStyle(theme.primaryText)
+            Text(en).font(.system(size: 10)).tracking(1.5).foregroundStyle(theme.tertiaryText)
         }
         .textCase(nil)
     }
 
-    private func settingsNavRow(title: String, value: String) -> some View {
+    private func settingsNavRow(_ title: String, _ value: String) -> some View {
         HStack {
-            Text(title)
-                .foregroundStyle(theme.primaryText)
+            Text(title).foregroundStyle(theme.primaryText)
             Spacer()
             if !value.isEmpty {
-                Text(value)
-                    .font(DesignTokens.Typography.caption)
-                    .foregroundStyle(theme.secondaryText)
+                Text(value).font(DesignTokens.Typography.caption).foregroundStyle(theme.secondaryText)
             }
-        }
-    }
-
-    private func handleFileSelection(_ result: Result<[URL], Error>) {
-        switch result {
-        case .failure(let error):
-            importError = "文件选择失败：\(error.localizedDescription)"
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer {
-                if accessed { url.stopAccessingSecurityScopedResource() }
-            }
-            do {
-                let data = try Data(contentsOf: url)
-                let existingIds = viewModel.existingTransactionIds()
-                previewResult = try JsonImportParser.parse(data: data, existingTransactionIds: existingIds)
-                importError = nil
-            } catch {
-                previewResult = nil
-                importError = error.localizedDescription
-            }
-        }
-    }
-
-    private func confirmImport(_ preview: ImportPreviewResult) {
-        do {
-            let count = try viewModel.commitImport(preview)
-            previewResult = nil
-            statusMessage = "已成功导入 \(count) 笔记录，并跳转至最近月份。"
-            dismiss()
-        } catch {
-            importError = "写入失败，已回滚：\(error.localizedDescription)"
         }
     }
 }

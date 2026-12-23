@@ -413,6 +413,7 @@ struct ReceiptPreviewView: View {
     var printAnimationEnabled: Bool = true
     var tearEnabled: Bool = true
     var hapticsEnabled: Bool = true
+    var onPaperStyleChange: (ReceiptPaperStyle) -> Void = { _ in }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -465,8 +466,10 @@ struct ReceiptPreviewView: View {
         defaultPrivacyMode: ReceiptPrivacyMode = .expenseOnly,
         printAnimationEnabled: Bool = true,
         tearEnabled: Bool = true,
-        hapticsEnabled: Bool = true
+        hapticsEnabled: Bool = true,
+        onPaperStyleChange: @escaping (ReceiptPaperStyle) -> Void = { _ in }
     ) {
+        self.onPaperStyleChange = onPaperStyleChange
         self.snapshot = snapshot
         self.defaultPrivacyMode = defaultPrivacyMode
         self.printAnimationEnabled = printAnimationEnabled
@@ -560,7 +563,7 @@ struct ReceiptPreviewView: View {
                 }
             }
             .onChange(of: paperStyle) { _, newVal in
-                UserDefaults.standard.set(newVal.rawValue, forKey: Self.paperStyleKey)
+                onPaperStyleChange(newVal)
                 invalidateExportCache(strictnessIncreased: false)
             }
             .onChange(of: exportBackground) { _, newVal in

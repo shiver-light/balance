@@ -2,8 +2,6 @@ package date.shiverlight.balance.presentation
 
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +40,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,14 +55,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import date.shiverlight.balance.designsystem.AppThemeId
 import date.shiverlight.balance.designsystem.AppThemePalette
-import date.shiverlight.balance.designsystem.DefaultLedgerView
 import date.shiverlight.balance.designsystem.DesignTokens
 import date.shiverlight.balance.designsystem.ReceiptDashedDivider
 import date.shiverlight.balance.designsystem.ThemeMode
-import date.shiverlight.balance.domain.ImportPreviewResult
-import date.shiverlight.balance.domain.ReceiptPaperStyle
-import date.shiverlight.balance.domain.ReceiptPrivacyMode
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,84 +65,40 @@ fun SettingsAndImportSheet(
     state: LedgerUiState,
     onSelectManualTheme: (AppThemeId) -> Unit,
     onSetFollowSystem: (Boolean) -> Unit,
-    onSetDefaultLedgerView: (DefaultLedgerView) -> Unit,
-    onSetShowLunarCalendar: (Boolean) -> Unit,
-    onSetHapticsEnabled: (Boolean) -> Unit,
-    onSetSoundEnabled: (Boolean) -> Unit,
-    onSetSearchHistoryEnabled: (Boolean) -> Unit,
-    onSetReceiptPaperStyle: (ReceiptPaperStyle) -> Unit,
-    onSetReceiptPrivacyMode: (ReceiptPrivacyMode) -> Unit,
-    onSetReceiptPrintAnimationEnabled: (Boolean) -> Unit,
-    onSetReceiptTearEnabled: (Boolean) -> Unit,
-    onSetActiveScene: (String?) -> Unit,
     onOpenCategoryManagement: () -> Unit,
     onOpenSceneManagement: () -> Unit,
-    onOpenAccounts: () -> Unit = {},
-    onOpenPrivateSpace: () -> Unit = {},
+    onOpenAccounts: () -> Unit,
+    onOpenPrivateSpace: () -> Unit,
     onOpenDataManagement: () -> Unit,
-    onParseBytes: suspend (ByteArray) -> ImportPreviewResult,
-    onCommitImport: suspend (ImportPreviewResult) -> Int,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val systemDark = isSystemInDarkTheme()
     val resolvedPalette = remember(state.themeMode, state.selectedTheme, systemDark) {
         AppThemePalette.resolve(state.themeMode, state.selectedTheme, systemDark)
     }
-
-    var preview by remember { mutableStateOf<ImportPreviewResult?>(null) }
-    var errorMsg by remember { mutableStateOf<String?>(null) }
     var showThemePicker by remember { mutableStateOf(false) }
-    var showActiveSceneDialog by remember { mutableStateOf(false) }
-    var showDefaultViewDialog by remember { mutableStateOf(false) }
-    var showReceiptPaperDialog by remember { mutableStateOf(false) }
-    var showReceiptPrivacyDialog by remember { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showPrivacyDialog by remember { mutableStateOf(false) }
-
     val (versionName, versionCode) = remember(context) {
         try {
-            val pInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
             } else {
                 @Suppress("DEPRECATION")
                 context.packageManager.getPackageInfo(context.packageName, 0)
             }
-            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pInfo.longVersionCode else @Suppress("DEPRECATION") pInfo.versionCode.toLong()
-            (pInfo.versionName ?: "1.0.0") to code.toString()
-        } catch (_: Exception) {
-            "1.0.0" to "1"
-        }
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+            (info.versionName ?: "1.0.0") to code.toString()
+        } catch (_: Exception) { "1.0.0" to "1" }
     }
-
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            try {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("无法读取所选文件")
-                preview = onParseBytes(bytes)
-                errorMsg = null
-            } catch (e: Exception) {
-                preview = null
-                errorMsg = e.message ?: "文件解析失败"
-            }
-        }
-    }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = DesignTokens.Colors.background
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .padding(horizontal = DesignTokens.Spacing.lg, vertical = DesignTokens.Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
         ) {
@@ -160,205 +108,30 @@ fun SettingsAndImportSheet(
                     Text("P R E F E R E N C E S", style = DesignTokens.Typography.brandSubtitle)
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismiss) {
-                    Text("完成", color = DesignTokens.Colors.accent)
-                }
+                TextButton(onClick = onDismiss) { Text("完成", color = DesignTokens.Colors.accent) }
             }
-
-            // 01 外观 APPEARANCE
-            NumberedSectionHeader("01", "外观", "APPEARANCE")
+            NumberedSectionHeader("01", "账本", "LEDGER")
             SettingsGroupContainer {
-                SettingsNavRow(
-                    title = "主题",
-                    value = if (state.themeMode == ThemeMode.FOLLOW_SYSTEM) "跟随系统 · ${resolvedPalette.id.displayName}" else resolvedPalette.id.displayName,
-                    onClick = { showThemePicker = true }
-                )
+                SettingsNavRow("账户管理", "${state.activeAccounts.size}") { onDismiss(); onOpenAccounts() }
                 HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsToggleRow("显示农历", state.showLunarCalendar, onSetShowLunarCalendar)
+                SettingsNavRow("分类管理", "${state.allCategories.count { !it.archived }}") { onDismiss(); onOpenCategoryManagement() }
                 HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsNavRow("默认账本视图", state.defaultLedgerView.displayName) { showDefaultViewDialog = true }
-            }
-
-            // 02 记账 BOOKKEEPING
-            NumberedSectionHeader("02", "记账", "BOOKKEEPING")
-            SettingsGroupContainer {
-                SettingsNavRow(
-                    title = "分类管理",
-                    value = "${state.allCategories.count { !it.archived }}",
-                    onClick = {
-                        onDismiss()
-                        onOpenCategoryManagement()
-                    }
-                )
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsNavRow(
-                    title = "账户管理",
-                    value = "${state.activeAccounts.size}",
-                    onClick = {
-                        onDismiss()
-                        onOpenAccounts()
-                    }
-                )
+                SettingsNavRow("场景管理", "${state.activeScenes.size}") { onDismiss(); onOpenSceneManagement() }
                 if (!state.hidePrivateEntry) {
                     HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                    SettingsNavRow(
-                        title = "私密空间",
-                        value = "",
-                        onClick = {
-                            onDismiss()
-                            onOpenPrivateSpace()
-                        }
-                    )
+                    SettingsNavRow("私密空间", "") { onDismiss(); onOpenPrivateSpace() }
                 }
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsNavRow(
-                    title = "场景管理",
-                    value = if (state.activeScenes.isEmpty()) "未创建" else "${state.activeScenes.size}",
-                    onClick = {
-                        onDismiss()
-                        onOpenSceneManagement()
-                    }
-                )
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsNavRow(
-                    title = "当前场景",
-                    value = state.activeScene?.name ?: "不设置",
-                    onClick = { showActiveSceneDialog = true }
-                )
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsToggleRow("触觉反馈", state.hapticsEnabled, onSetHapticsEnabled)
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsToggleRow("音效", state.soundEnabled, onSetSoundEnabled)
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsToggleRow("保存最近搜索", state.searchHistoryEnabled, onSetSearchHistoryEnabled)
             }
-
-            // 03 小票 RECEIPT
-            NumberedSectionHeader("03", "小票", "RECEIPT")
+            NumberedSectionHeader("02", "偏好", "PREFERENCES")
             SettingsGroupContainer {
-                SettingsNavRow("默认纸张", state.receiptPaperStyle.displayName) { showReceiptPaperDialog = true }
+                SettingsNavRow("主题", if (state.themeMode == ThemeMode.FOLLOW_SYSTEM) "跟随系统 · ${resolvedPalette.id.displayName}" else resolvedPalette.id.displayName) { showThemePicker = true }
                 HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsNavRow("默认隐私模式", state.receiptPrivacyMode.label) { showReceiptPrivacyDialog = true }
+                SettingsNavRow("数据管理", "${state.allTransactions.size} 笔") { onDismiss(); onOpenDataManagement() }
                 HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsToggleRow("打印动效", state.receiptPrintAnimationEnabled, onSetReceiptPrintAnimationEnabled)
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsToggleRow("撕纸交互", state.receiptTearEnabled, onSetReceiptTearEnabled)
+                SettingsNavRow("关于余白", "v$versionName") { showAboutDialog = true }
             }
-
-            // 04 数据 DATA
-            NumberedSectionHeader("04", "数据", "DATA")
-            SettingsGroupContainer {
-                SettingsNavRow(
-                    title = "数据管理",
-                    value = "${state.allTransactions.size} 笔",
-                    onClick = {
-                        onDismiss()
-                        onOpenDataManagement()
-                    }
-                )
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            filePickerLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
-                        }
-                        .padding(horizontal = DesignTokens.Spacing.lg, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("导入账单", style = DesignTokens.Typography.body, fontWeight = FontWeight.Medium)
-                        Text("支持 JSON / TXT（UTF-8 / BOM）、去重与预览", style = DesignTokens.Typography.caption)
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = DesignTokens.Colors.tertiaryText)
-                }
-            }
-
-            errorMsg?.let { msg ->
-                Text(text = msg, color = DesignTokens.Colors.expense, style = DesignTokens.Typography.body)
-            }
-
-            preview?.let { p ->
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(DesignTokens.Colors.surface, RoundedCornerShape(DesignTokens.Radius.sm))
-                        .border(0.75.dp, DesignTokens.Colors.divider, RoundedCornerShape(DesignTokens.Radius.sm))
-                        .padding(DesignTokens.Spacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.sm)
-                ) {
-                    Text("导入预览", style = DesignTokens.Typography.sectionTitle)
-                    ReceiptDashedDivider()
-                    PreviewRow("有效记录", "${p.validCount} 笔", DesignTokens.Colors.income)
-                    PreviewRow("重复跳过", "${p.duplicateCount} 笔", DesignTokens.Colors.secondaryText)
-                    PreviewRow(
-                        "异常跳过",
-                        "${p.errorCount} 笔",
-                        if (p.errorCount > 0) DesignTokens.Colors.expense else DesignTokens.Colors.secondaryText
-                    )
-
-                    if (p.validCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = DesignTokens.Spacing.sm)
-                                .clip(RoundedCornerShape(DesignTokens.Radius.sm))
-                                .background(DesignTokens.Colors.accent)
-                                .clickable {
-                                    scope.launch {
-                                        try {
-                                            onCommitImport(p)
-                                            onDismiss()
-                                        } catch (e: Exception) {
-                                            errorMsg = "写入失败，已回滚：${e.message}"
-                                        }
-                                    }
-                                }
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("确认导入 ${p.validCount} 笔记录", color = DesignTokens.Colors.onAccent, fontWeight = FontWeight.Medium)
-                        }
-                    }
-
-                    if (p.errors.isNotEmpty()) {
-                        ReceiptDashedDivider()
-                        Text("异常明细", style = DesignTokens.Typography.caption)
-                        p.errors.forEach { err ->
-                            Text(
-                                text = "第 ${err.index} 条${err.key?.let { " ($it)" } ?: ""}：${err.reason}",
-                                style = DesignTokens.Typography.caption,
-                                color = DesignTokens.Colors.expense
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 05 关于 ABOUT
-            NumberedSectionHeader("05", "关于", "ABOUT")
-            SettingsGroupContainer {
-                SettingsNavRow("关于余白", "") { showAboutDialog = true }
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                SettingsNavRow("隐私说明", "") { showPrivacyDialog = true }
-                HorizontalDivider(color = DesignTokens.Colors.divider, thickness = 0.5.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = DesignTokens.Spacing.lg, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("当前版本", style = DesignTokens.Typography.body)
-                    Spacer(modifier = Modifier.weight(1f))
-                    Text("v$versionName ($versionCode)", style = DesignTokens.Typography.bodyAmount, color = DesignTokens.Colors.secondaryText)
-                }
-            }
-
-            // Footer
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = DesignTokens.Spacing.xl),
+                modifier = Modifier.fillMaxWidth().padding(vertical = DesignTokens.Spacing.xl),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -367,81 +140,19 @@ fun SettingsAndImportSheet(
             }
         }
     }
-
     if (showThemePicker) {
         ThemePickerDialog(
-            themeMode = state.themeMode,
-            selectedTheme = state.selectedTheme,
-            resolvedPalette = resolvedPalette,
-            onToggleFollowSystem = onSetFollowSystem,
-            onSelectTheme = onSelectManualTheme,
-            onDismiss = { showThemePicker = false }
+            themeMode = state.themeMode, selectedTheme = state.selectedTheme,
+            resolvedPalette = resolvedPalette, onToggleFollowSystem = onSetFollowSystem,
+            onSelectTheme = onSelectManualTheme, onDismiss = { showThemePicker = false }
         )
     }
-
-    if (showActiveSceneDialog) {
-        SimpleChoiceDialog(
-            title = "当前记账场景",
-            options = listOf("不设置" to (state.activeSceneId == null)) + state.activeScenes.map { it.name to (state.activeSceneId == it.id) },
-            onSelectIndex = { idx ->
-                if (idx == 0) onSetActiveScene(null) else onSetActiveScene(state.activeScenes[idx - 1].id)
-                showActiveSceneDialog = false
-            },
-            onDismiss = { showActiveSceneDialog = false }
-        )
-    }
-
-    if (showDefaultViewDialog) {
-        SimpleChoiceDialog(
-            title = "默认账本视图",
-            options = DefaultLedgerView.entries.map { it.displayName to (state.defaultLedgerView == it) },
-            onSelectIndex = { idx ->
-                onSetDefaultLedgerView(DefaultLedgerView.entries[idx])
-                showDefaultViewDialog = false
-            },
-            onDismiss = { showDefaultViewDialog = false }
-        )
-    }
-
-    if (showReceiptPaperDialog) {
-        SimpleChoiceDialog(
-            title = "默认小票纸张",
-            options = ReceiptPaperStyle.entries.map { it.displayName to (state.receiptPaperStyle == it) },
-            onSelectIndex = { idx ->
-                onSetReceiptPaperStyle(ReceiptPaperStyle.entries[idx])
-                showReceiptPaperDialog = false
-            },
-            onDismiss = { showReceiptPaperDialog = false }
-        )
-    }
-
-    if (showReceiptPrivacyDialog) {
-        SimpleChoiceDialog(
-            title = "默认隐私模式",
-            options = ReceiptPrivacyMode.entries.map { it.label to (state.receiptPrivacyMode == it) },
-            onSelectIndex = { idx ->
-                onSetReceiptPrivacyMode(ReceiptPrivacyMode.entries[idx])
-                showReceiptPrivacyDialog = false
-            },
-            onDismiss = { showReceiptPrivacyDialog = false }
-        )
-    }
-
     if (showAboutDialog) {
-        AboutBalanceDialog(
-            versionName = versionName,
-            versionCode = versionCode,
-            onOpenPrivacy = {
-                showAboutDialog = false
-                showPrivacyDialog = true
-            },
-            onDismiss = { showAboutDialog = false }
-        )
+        AboutBalanceDialog(versionName = versionName, versionCode = versionCode,
+            onOpenPrivacy = { showAboutDialog = false; showPrivacyDialog = true },
+            onDismiss = { showAboutDialog = false })
     }
-
-    if (showPrivacyDialog) {
-        PrivacyStatementDialog(onDismiss = { showPrivacyDialog = false })
-    }
+    if (showPrivacyDialog) PrivacyStatementDialog(onDismiss = { showPrivacyDialog = false })
 }
 
 @Composable
@@ -485,62 +196,6 @@ private fun SettingsNavRow(title: String, value: String, onClick: () -> Unit) {
         }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = DesignTokens.Colors.tertiaryText, modifier = Modifier.size(18.dp))
     }
-}
-
-@Composable
-private fun SettingsToggleRow(title: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = DesignTokens.Spacing.lg, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, style = DesignTokens.Typography.body, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
-    }
-}
-
-@Composable
-private fun SimpleChoiceDialog(
-    title: String,
-    options: List<Pair<String, Boolean>>,
-    onSelectIndex: (Int) -> Unit,
-    onDismiss: () -> Unit
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = DesignTokens.Colors.surface,
-        title = { Text(title, color = DesignTokens.Colors.primaryText) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                options.forEachIndexed { idx, (label, selected) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelectIndex(idx) }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (selected) DesignTokens.Colors.accent else DesignTokens.Colors.primaryText,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (selected) {
-                            Text("✓", color = DesignTokens.Colors.accent, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("关闭", color = DesignTokens.Colors.accent)
-            }
-        }
-    )
 }
 
 @Composable

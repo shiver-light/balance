@@ -164,27 +164,12 @@ final class LedgerViewModel {
         self.insightsYear = ym.year
         self.insightsMonth = ym.month
 
-        let defaultView: DefaultLedgerView
-        if let rawDefault = userDefaults.string(forKey: defaultLedgerViewKey),
-           let parsedDefault = DefaultLedgerView(rawValue: rawDefault) {
-            defaultView = parsedDefault
+        self.defaultLedgerView = .rememberLast
+        if let savedRaw = userDefaults.string(forKey: viewModeKey),
+           let savedMode = LedgerViewMode(rawValue: savedRaw) {
+            self.viewMode = savedMode
         } else {
-            defaultView = .rememberLast
-        }
-        self.defaultLedgerView = defaultView
-
-        switch defaultView {
-        case .rememberLast:
-            if let savedRaw = userDefaults.string(forKey: viewModeKey),
-               let savedMode = LedgerViewMode(rawValue: savedRaw) {
-                self.viewMode = savedMode
-            } else {
-                self.viewMode = .calendar
-            }
-        case .calendar:
             self.viewMode = .calendar
-        case .list:
-            self.viewMode = .list
         }
 
         if let savedDisplayRaw = userDefaults.string(forKey: calendarDisplayModeKey),
@@ -198,14 +183,14 @@ final class LedgerViewModel {
         self.selectedTheme = AppThemeId(rawValue: userDefaults.string(forKey: selectedThemeKey) ?? "") ?? .paper
         self.showLunarCalendar = userDefaults.object(forKey: showLunarCalendarKey) as? Bool ?? false
         self.hapticsEnabled = userDefaults.object(forKey: hapticsEnabledKey) as? Bool ?? true
-        self.soundEnabled = userDefaults.object(forKey: soundEnabledKey) as? Bool ?? false
+        self.soundEnabled = false
         self.receiptPaperStyle = ReceiptPaperStyle(rawValue: userDefaults.string(forKey: receiptPaperStyleKey) ?? "") ?? .original
-        self.receiptPrivacyMode = ReceiptPrivacyMode(rawValue: userDefaults.string(forKey: receiptPrivacyModeKey) ?? "") ?? .expenseOnly
+        self.receiptPrivacyMode = .expenseOnly
         self.receiptPrintAnimationEnabled = userDefaults.object(forKey: receiptPrintAnimKey) as? Bool ?? true
-        self.receiptTearEnabled = userDefaults.object(forKey: receiptTearKey) as? Bool ?? true
+        self.receiptTearEnabled = true
         self.receiptExportBackground = ReceiptExportBackground(rawValue: userDefaults.string(forKey: receiptExportBgKey) ?? "") ?? .withBackground
         self.lastBackupAtIso = userDefaults.string(forKey: lastBackupAtKey)
-        self.searchHistoryEnabled = userDefaults.object(forKey: searchHistoryEnabledKey) as? Bool ?? false
+        self.searchHistoryEnabled = userDefaults.object(forKey: searchHistoryEnabledKey) as? Bool ?? true
         self.recentSearches = userDefaults.stringArray(forKey: recentSearchesKey) ?? []
 
         self.activeSceneId = userDefaults.string(forKey: activeSceneIdKey)
@@ -772,7 +757,7 @@ final class LedgerViewModel {
             hapticsEnabled: hapticsEnabled,
             soundEnabled: soundEnabled,
             activeSceneId: activeSceneId,
-            receiptPaperStyle: receiptPaperStyle.rawValue,
+            receiptPaperStyle: (userDefaults.string(forKey: receiptPaperStyleKey).flatMap(ReceiptPaperStyle.init(rawValue:)) ?? .original).rawValue,
             receiptPrivacyMode: receiptPrivacyMode.rawValue,
             receiptPrintAnimationEnabled: receiptPrintAnimationEnabled,
             receiptTearEnabled: receiptTearEnabled,
@@ -784,14 +769,14 @@ final class LedgerViewModel {
         guard let prefs else { return }
         if let raw = prefs.themeMode, let tm = ThemeMode(rawValue: raw) { themeMode = tm }
         if let raw = prefs.selectedTheme, let th = AppThemeId(rawValue: raw) { selectedTheme = th }
-        if let raw = prefs.defaultLedgerView, let dv = DefaultLedgerView(rawValue: raw) { defaultLedgerView = dv }
+        defaultLedgerView = .rememberLast
         if let v = prefs.showLunarCalendar { showLunarCalendar = v }
         if let v = prefs.hapticsEnabled { hapticsEnabled = v }
-        if let v = prefs.soundEnabled { soundEnabled = v }
+        soundEnabled = false
         if let raw = prefs.receiptPaperStyle, let ps = ReceiptPaperStyle(rawValue: raw) { receiptPaperStyle = ps }
-        if let raw = prefs.receiptPrivacyMode, let pm = ReceiptPrivacyMode(rawValue: raw) { receiptPrivacyMode = pm }
+        receiptPrivacyMode = .expenseOnly
         if let v = prefs.receiptPrintAnimationEnabled { receiptPrintAnimationEnabled = v }
-        if let v = prefs.receiptTearEnabled { receiptTearEnabled = v }
+        receiptTearEnabled = true
         if let raw = prefs.receiptExportBackground, let bg = ReceiptExportBackground(rawValue: raw) { receiptExportBackground = bg }
         if let sid = prefs.activeSceneId, let scene = validScenes.first(where: { $0.id == sid && !$0.archived }) {
             activeSceneId = scene.id

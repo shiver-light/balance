@@ -228,6 +228,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
                         showEditor = true
                     },
                     onSelectDisplayMode = viewModel::setCalendarDisplayMode,
+                    onSetShowLunarCalendar = viewModel::setShowLunarCalendar,
                     onTapTransaction = { tx ->
                         detailTransaction = tx
                     },
@@ -266,6 +267,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
                     onToggleSceneIncludeArchived = viewModel::toggleSceneIncludeArchived,
                     onCreateScene = viewModel::createScene,
                     onOpenSceneManagement = { showSceneManagement = true },
+                    onPaperStyleChange = viewModel::setReceiptPaperStyle,
                     getCategoryDetail = viewModel::insightsCategoryDetail,
                     getSceneDetail = viewModel::sceneDetail,
                     getSceneCategoryDetail = viewModel::sceneCategoryDetail,
@@ -395,16 +397,6 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
             state = state,
             onSelectManualTheme = viewModel::selectManualTheme,
             onSetFollowSystem = viewModel::setFollowSystem,
-            onSetDefaultLedgerView = viewModel::setDefaultLedgerView,
-            onSetShowLunarCalendar = viewModel::setShowLunarCalendar,
-            onSetHapticsEnabled = viewModel::setHapticsEnabled,
-            onSetSoundEnabled = viewModel::setSoundEnabled,
-            onSetSearchHistoryEnabled = viewModel::setSearchHistoryEnabled,
-            onSetReceiptPaperStyle = viewModel::setReceiptPaperStyle,
-            onSetReceiptPrivacyMode = viewModel::setReceiptPrivacyMode,
-            onSetReceiptPrintAnimationEnabled = viewModel::setReceiptPrintAnimationEnabled,
-            onSetReceiptTearEnabled = viewModel::setReceiptTearEnabled,
-            onSetActiveScene = viewModel::setActiveScene,
             onOpenCategoryManagement = {
                 categoryMgmtType = TransactionType.EXPENSE
                 categoryMgmtInitialEdit = null
@@ -414,8 +406,6 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
             onOpenAccounts = { showAccounts = true },
             onOpenPrivateSpace = { showPrivateSpace = true },
             onOpenDataManagement = { showDataManagement = true },
-            onParseBytes = viewModel::parseImportBytes,
-            onCommitImport = viewModel::commitImport,
             onDismiss = { showSettings = false }
         )
     }
@@ -475,6 +465,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
         SearchDialog(
             state = state,
             onRecordSearchKeyword = viewModel::recordSearchKeyword,
+            onSetSearchHistoryEnabled = viewModel::setSearchHistoryEnabled,
             onDeleteRecentSearch = viewModel::deleteRecentSearch,
             onClearRecentSearches = viewModel::clearRecentSearches,
             onEditTransaction = { tx ->

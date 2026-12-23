@@ -66,6 +66,7 @@ import date.shiverlight.balance.domain.CategoryDetailSummary
 import date.shiverlight.balance.domain.DateHelper
 import date.shiverlight.balance.domain.InsightsPeriodMode
 import date.shiverlight.balance.domain.InsightsSummary
+import date.shiverlight.balance.domain.ReceiptPrivacyMode
 import date.shiverlight.balance.domain.ReceiptSnapshot
 import date.shiverlight.balance.domain.ReceiptSnapshotBuilder
 import date.shiverlight.balance.domain.SceneComparisonSummary
@@ -97,6 +98,7 @@ fun InsightsScreen(
     onToggleSceneIncludeArchived: () -> Unit,
     onCreateScene: suspend (String) -> date.shiverlight.balance.domain.LedgerScene,
     onOpenSceneManagement: () -> Unit,
+    onPaperStyleChange: (date.shiverlight.balance.domain.ReceiptPaperStyle) -> Unit,
     getCategoryDetail: (String, TransactionType) -> CategoryDetailSummary,
     getSceneDetail: (SceneGroupKey, SceneTimeRange) -> SceneDetailSummary,
     getSceneCategoryDetail: (SceneGroupKey, String, TransactionType, SceneTimeRange) -> CategoryDetailSummary,
@@ -358,7 +360,8 @@ fun InsightsScreen(
             onEditTransaction = onEditTransaction,
             onDeleteTransaction = onDeleteTransaction,
             onOpenSceneManagement = onOpenSceneManagement,
-            defaultPrivacyMode = state.receiptPrivacyMode,
+            defaultPrivacyMode = ReceiptPrivacyMode.EXPENSE_ONLY,
+            onPaperStyleChange = onPaperStyleChange,
             printAnimationEnabled = state.receiptPrintAnimationEnabled,
             tearEnabled = state.receiptTearEnabled,
             hapticsEnabled = state.hapticsEnabled,
@@ -378,7 +381,8 @@ fun InsightsScreen(
     receiptSnapshot?.let { snap ->
         ReceiptPreviewDialog(
             snapshot = snap,
-            defaultPrivacyMode = state.receiptPrivacyMode,
+            defaultPrivacyMode = ReceiptPrivacyMode.EXPENSE_ONLY,
+            onPaperStyleChange = onPaperStyleChange,
             printAnimationEnabled = state.receiptPrintAnimationEnabled,
             tearEnabled = state.receiptTearEnabled,
             hapticsEnabled = state.hapticsEnabled,
