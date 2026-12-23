@@ -432,6 +432,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
             onCreateAccount = viewModel::createAccount,
             onUpdateAccount = viewModel::updateAccount,
             onSetArchived = viewModel::setAccountArchived,
+            onReorderAccounts = viewModel::reorderActiveAccounts,
             onOpenPrivateSpace = {
                 showAccounts = false
                 showPrivateSpace = true
@@ -507,6 +508,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
             onArchiveCategory = viewModel::archiveCategory,
             onRestoreCategory = viewModel::restoreCategory,
             onMoveCategory = viewModel::moveActiveCategory,
+            onReorderCategories = viewModel::reorderActiveCategories,
             onDismiss = { showCategoryManagement = false }
         )
     }
@@ -520,6 +522,7 @@ private fun BalanceRootScreen(viewModel: LedgerViewModel) {
             onArchiveScene = viewModel::archiveScene,
             onRestoreScene = viewModel::restoreScene,
             onMoveScene = viewModel::moveActiveScene,
+            onReorderScenes = viewModel::reorderActiveScenes,
             onPreviewBatch = viewModel::previewBatchSceneUpdate,
             onExecuteBatch = viewModel::batchUpdateScene,
             onDismiss = { showSceneManagement = false }

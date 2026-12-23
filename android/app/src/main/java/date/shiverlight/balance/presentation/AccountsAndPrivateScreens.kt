@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,11 +46,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,6 +87,7 @@ fun AccountsDialog(
     onCreateAccount: suspend (String, AccountKind, String, Long, Boolean) -> AccountRecord,
     onUpdateAccount: suspend (String, String, AccountKind, String, Long, Boolean) -> Unit,
     onSetArchived: suspend (String, Boolean) -> Unit,
+    onReorderAccounts: suspend (List<String>) -> Unit,
     onOpenPrivateSpace: () -> Unit,
     onOpenTransfer: () -> Unit,
     onDismiss: () -> Unit
@@ -91,6 +98,32 @@ fun AccountsDialog(
     var selectedAccount by remember { mutableStateOf<AccountRecord?>(null) }
     var showArchived by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val viewHeight = LocalView.current.height
+    val edgePx = with(LocalDensity.current) { 96.dp.toPx() }
+    var sortMode by remember { mutableStateOf(false) }
+    var openedId by remember { mutableStateOf<String?>(null) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragDistance by remember { mutableFloatStateOf(0f) }
+    var rowHeight by remember { mutableFloatStateOf(72f) }
+    val sourceIds = state.activeAccounts.map { it.id }
+    var displayIds by remember(sourceIds) { mutableStateOf(sourceIds) }
+    val displayed = displayIds.mapNotNull { id -> state.activeAccounts.firstOrNull { it.id == id } }
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        if (draggingId == null) openedId = null
+    }
+    fun moveAccount(id: String, delta: Int) {
+        val from = displayIds.indexOf(id)
+        val to = (from + delta).coerceIn(0, displayIds.lastIndex)
+        if (from < 0 || from == to) return
+        val next = displayIds.toMutableList(); next.removeAt(from); next.add(to, id)
+        displayIds = next
+        scope.launch {
+            try { onReorderAccounts(next) }
+            catch (error: Exception) { displayIds = sourceIds; errorMsg = error.message }
+        }
+    }
+
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
@@ -117,6 +150,11 @@ fun AccountsDialog(
                     )
                 )
                 Spacer(modifier = Modifier.weight(1f))
+                if (state.activeAccounts.size > 1) {
+                    TextButton(onClick = { sortMode = !sortMode; openedId = null }) {
+                        Text(if (sortMode) "完成" else "排序", color = DesignTokens.Colors.accent)
+                    }
+                }
                 if (state.activeAccounts.size >= 2) {
                     IconButton(onClick = onOpenTransfer) {
                         Icon(Icons.Outlined.SwapHoriz, contentDescription = "转账", tint = DesignTokens.Colors.primaryText)
@@ -128,6 +166,7 @@ fun AccountsDialog(
             }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = DesignTokens.Spacing.lg),
@@ -150,46 +189,68 @@ fun AccountsDialog(
                     }
                 }
 
-                items(state.activeAccounts, key = { it.id }) { acc ->
+                items(displayed, key = { it.id }) { acc ->
                     val sum = AccountCalculator.summarize(acc, state.allTransactions)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(DesignTokens.Colors.surface, RoundedCornerShape(DesignTokens.Radius.md))
-                            .combinedClickable(
-                                onClick = { selectedAccount = acc },
-                                onLongClick = { editingAccount = acc; showEditor = true }
-                            )
-                            .padding(DesignTokens.Spacing.lg),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CategoryIcon(iconKey = acc.icon, contentDescription = acc.name, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(acc.name, style = DesignTokens.Typography.body)
-                                if (acc.isDefault) {
-                                    Text(
-                                        text = "默认",
-                                        fontSize = 10.sp,
-                                        color = DesignTokens.Colors.accent,
-                                        modifier = Modifier
-                                            .background(DesignTokens.Colors.selection, RoundedCornerShape(4.dp))
-                                            .padding(horizontal = 5.dp, vertical = 1.dp)
-                                    )
+                    ManagementGestureRow(
+                        id = acc.id, isOpen = openedId == acc.id, isDragging = draggingId == acc.id,
+                        dragEnabled = openedId == null, sortMode = sortMode, canArchive = true,
+                        onClick = { if (openedId != null) openedId = null else selectedAccount = acc },
+                        onOpen = { openedId = acc.id }, onClose = { openedId = null },
+                        onEdit = { editingAccount = acc; showEditor = true },
+                        onArchive = { scope.launch {
+                            try { onSetArchived(acc.id, true) }
+                            catch (error: Exception) { errorMsg = error.message }
+                        } },
+                        onDragStart = { if (openedId == null) { draggingId = acc.id; dragDistance = 0f } },
+                        onDrag = { delta, y ->
+                            if (y > viewHeight - edgePx) scope.launch { listState.scrollBy(18f) }
+                            if (y < edgePx) scope.launch { listState.scrollBy(-18f) }
+                            if (draggingId == acc.id) {
+                                dragDistance += delta
+                                val from = displayIds.indexOf(acc.id)
+                                if (kotlin.math.abs(dragDistance) > rowHeight * 0.55f && from >= 0) {
+                                    val to = (from + if (dragDistance > 0) 1 else -1).coerceIn(0, displayIds.lastIndex)
+                                    if (to != from) {
+                                        val next = displayIds.toMutableList(); next.removeAt(from); next.add(to, acc.id)
+                                        displayIds = next; dragDistance += if (dragDistance > 0) -rowHeight else rowHeight
+                                    }
                                 }
                             }
-                            Text(
-                                text = "收入 ${AmountParser.formatCompact(sum.incomeCents)} · 支出 ${AmountParser.formatCompact(sum.expenseCents)}",
-                                style = DesignTokens.Typography.caption,
-                                color = DesignTokens.Colors.secondaryText
-                            )
+                        },
+                        onDragEnd = {
+                            if (draggingId == acc.id) {
+                                draggingId = null
+                                if (displayIds != sourceIds) scope.launch {
+                                    try { onReorderAccounts(displayIds) }
+                                    catch (error: Exception) { displayIds = sourceIds; errorMsg = error.message }
+                                }
+                            }
+                        },
+                        onMoveUp = { moveAccount(acc.id, -1) },
+                        onMoveDown = { moveAccount(acc.id, 1) },
+                        onHeight = { rowHeight = it.toFloat() }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth()
+                                .padding(DesignTokens.Spacing.lg),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CategoryIcon(iconKey = acc.icon, contentDescription = acc.name, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(acc.name, style = DesignTokens.Typography.body)
+                                    if (acc.isDefault) Text("默认", fontSize = 10.sp, color = DesignTokens.Colors.accent,
+                                        modifier = Modifier.background(DesignTokens.Colors.selection, RoundedCornerShape(4.dp))
+                                            .padding(horizontal = 5.dp, vertical = 1.dp))
+                                }
+                                Text("收入 ${AmountParser.formatCompact(sum.incomeCents)} · 支出 ${AmountParser.formatCompact(sum.expenseCents)}",
+                                    style = DesignTokens.Typography.caption, color = DesignTokens.Colors.secondaryText)
+                            }
+                            Text(AmountParser.formatCompact(sum.balanceCents, includeCurrencySymbol = true),
+                                style = DesignTokens.Typography.bodyAmount,
+                                color = if (sum.balanceCents < 0L) DesignTokens.Colors.expense else DesignTokens.Colors.primaryText)
                         }
-                        Text(
-                            text = AmountParser.formatCompact(sum.balanceCents, includeCurrencySymbol = true),
-                            style = DesignTokens.Typography.bodyAmount,
-                            color = if (sum.balanceCents < 0L) DesignTokens.Colors.expense else DesignTokens.Colors.primaryText
-                        )
                     }
                 }
 
