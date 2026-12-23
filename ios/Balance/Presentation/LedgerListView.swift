@@ -21,8 +21,8 @@ struct LedgerListView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, DesignTokens.Spacing.xxl)
         } else {
-            VStack(spacing: 0) {
-                ForEach(Array(groups.enumerated()), id: \.element.dateKey) { index, group in
+            VStack(spacing: DesignTokens.Spacing.md) {
+                ForEach(groups, id: \.dateKey) { group in
                     DailyReceiptView(
                         dateKey: group.dateKey,
                         summary: group.summary,
@@ -31,21 +31,23 @@ struct LedgerListView: View {
                         categoryIcon: categoryIcon,
                         sceneName: sceneName,
                         accountName: accountName,
-                        showSerratedEdge: index == groups.count - 1,
+                        showSerratedEdge: false,
                         isMultiSelect: isMultiSelect,
                         selectedIds: selectedIds,
                         onTapTransaction: onTapTransaction,
                         onDeleteTransaction: onDeleteTransaction,
                         onLongPressTransaction: onLongPressTransaction
                     )
-
-                    if index < groups.count - 1 {
-                        ReceiptDashedDivider(color: theme.divider)
-                            .padding(.horizontal, DesignTokens.Spacing.lg)
-                            .background(theme.surface)
+                    .background(theme.surface)
+                    .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.sm))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: DesignTokens.Radius.sm)
+                            .strokeBorder(theme.divider, lineWidth: 0.75)
+                            .allowsHitTesting(false)
                     }
                 }
             }
+            .padding(.horizontal, DesignTokens.Spacing.lg)
         }
     }
 }

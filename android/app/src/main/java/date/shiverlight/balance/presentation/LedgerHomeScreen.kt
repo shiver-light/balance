@@ -290,8 +290,11 @@ fun LedgerHomeScreen(
                                 )
                             }
                         } else {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                state.monthDayGroups.forEachIndexed { index, group ->
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = DesignTokens.Spacing.lg),
+                                verticalArrangement = Arrangement.spacedBy(DesignTokens.Spacing.md)
+                            ) {
+                                state.monthDayGroups.forEach { group ->
                                     DailyReceiptCard(
                                         dateKey = group.dateKey,
                                         summary = group.summary,
@@ -299,7 +302,7 @@ fun LedgerHomeScreen(
                                         categoriesById = state.categoriesById,
                                         scenesById = state.scenesById,
                                         accountsById = state.accountsById,
-                                        showSerratedEdge = index == state.monthDayGroups.lastIndex,
+                                        showSerratedEdge = false,
                                         isMultiSelect = isMultiSelect,
                                         selectedIds = selectedIds,
                                         onTapTransaction = { tx ->
@@ -313,15 +316,11 @@ fun LedgerHomeScreen(
                                                 isMultiSelect = true
                                                 selectedIds = setOf(tx.id)
                                             }
-                                        }
+                                        },
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(DesignTokens.Radius.sm))
+                                            .border(0.75.dp, DesignTokens.Colors.divider, RoundedCornerShape(DesignTokens.Radius.sm))
                                     )
-                                    if (index < state.monthDayGroups.lastIndex) {
-                                        ReceiptDashedDivider(
-                                            modifier = Modifier
-                                                .background(DesignTokens.Colors.paper)
-                                                .padding(horizontal = DesignTokens.Spacing.lg)
-                                        )
-                                    }
                                 }
                             }
                         }
